@@ -166,7 +166,9 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   written last, HTML with `OFFSITE_LOCK` already out), sent untouched by the Worker
   (`brotliCopy()`, t24283). An integration that changes `dist/` must run before `precompress()`,
   or visitors read the old bytes: `tests/precompress.test.ts` decodes every copy through the
-  Worker and fails on any difference from the file.
+  Worker and fails on any difference from the file. A file with an edge lifetime (`cachePolicy()`)
+  keeps its `.br` copy at the edge too (`edgeKept()`, t28262): Cloudflare keeps no `.br` file
+  without `cacheEverything` (`tests/edge-worker.test.ts`).
 - A browser holding the release's compression dictionary gets the build's own `<page>.dcz` (t26098,
   RFC 9842). `compressionDictionary()` (`src/integrations/compression-dictionary.ts`) writes one
   dictionary per build under `/_dictionary/` (the served home page without its `<main>` or build

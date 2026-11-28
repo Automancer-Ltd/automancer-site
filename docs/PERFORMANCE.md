@@ -18,6 +18,23 @@ exact `dist/` it publishes, so a heavier production build fails the release inst
 
 ## Decisions behind the numbers
 
+- **A page's files come from the edge, their Brotli copies included (t28262, 28 Nov 2026).**
+  `cachePolicy()` has given `/_astro/`, `/_dictionary/` and `/assets/{fonts,images,css}/` an edge
+  lifetime since t18923, but Cloudflare keeps by default only files whose names it knows (`.js`,
+  `.svg`, `.txt`, `.woff2` ...), and the Brotli copy a browser is sent is a `.br` file. So the
+  page-load module, the header logo and the compression dictionary came from GitHub Pages on
+  every request (`cf-cache-status: DYNAMIC`), and GitHub's own cache keeps a file ten minutes at
+  most. The fonts, sent as they are, were kept. `edgeKept()` in `ops/edge/worker.js` now adds
+  `cacheEverything` to the lifetime, so the Brotli copies are kept too; twins, the API, feeds and
+  pages are unchanged. Measured on production with `ops/perf/asset-wait.mjs` (a fresh Chromium
+  phone context on `/`, real network, every file the page loads with its server wait and who
+  answered): from London the three files waited 122-154 ms before (one cold visit, 13 minutes
+  after the last) and a median of 20-47 ms after (5 visits); the logo finished at 431 ms before
+  and a median of 271 ms after, the module at 365 and 255 ms, the dictionary at 715 and 508 ms.
+  From Vienna (curl as a browser asks, the first ask after a quiet spell), 160-192 ms before and
+  22-34 ms after. Each data centre fetches a file once from Pages, then keeps it for its
+  lifetime (a year for content-named files, a day for fonts and images).
+
 - **Chromium's later pages arrive against the dictionary from their first view (t27582, 27 Nov 2026).**
   Warming a release (t26986) kept only each page's Brotli copy, and a kept Brotli copy is served at
   once to a browser holding the dictionary, its dictionary copy kept only for the next view. On a

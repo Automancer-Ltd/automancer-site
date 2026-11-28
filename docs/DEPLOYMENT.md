@@ -359,7 +359,10 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
   `Accept-Encoding` gets the plain page, with `no-transform` in its Cache-Control. Undo the
   Worker half by deploying the previous Worker version: every browser is back on Cloudflare's
   own compression at once, and the unused `.br` files are harmless. On the `github.io` copy they
-  are only downloads, never a page.
+  are only downloads, never a page. A copy of a file with an edge lifetime (`cachePolicy()`) is
+  kept at the edge for that lifetime (`edgeKept()`, t28262): its fetch sets `cacheEverything`,
+  without which Cloudflare never keeps a `.br` file. Check it with a Brotli ask twice for the
+  page-load module or the logo: the second answers `cf-cache-status: HIT`.
 - **The compression dictionary (t26098, RFC 9842):** every page names `/_dictionary/<hash>.txt`
   (the home page frame without its `<main>` or build provenance), and the build writes `<page>.dcz`
   beside each `.br`. Releases with the same frame reuse the same dictionary URL (t27085).
