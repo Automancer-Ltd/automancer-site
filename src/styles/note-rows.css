@@ -15,3 +15,20 @@
   background: var(--spectrum); background-size: 300% 100%; transform: scaleX(0); transform-origin: left;
   transition: transform var(--dur-3) var(--ease-out-expo); }
 .note-row:hover .note-row__line { transform: scaleX(1); animation: spectral-pan 6s linear infinite; }
+
+/* On a laptop the index is two notes to a row, each opening with its date and subject, so a
+   screen holds twice the titles and nothing sits stranded at the far right. The notes in a row
+   share one height and end level on "Read the note"; a filtered list (note-filter.css) closes up,
+   because a hidden note takes no cell. */
+@media (min-width: 64rem) {
+  .notes-section .note-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: clamp(2.5rem, 5vw, 4.5rem); border-top: 0; }
+  .notes-section .note-row { display: flex; flex-direction: column; border-top: 1px solid var(--border); border-bottom: 0; }
+  .notes-section .note-row__head { flex-direction: column; flex-wrap: nowrap; justify-content: flex-start;
+    align-items: flex-start; gap: var(--sp-3); }
+  .notes-section .note-row__meta { order: -1; }
+  .notes-section .note-row__title { max-width: none; text-wrap: balance; }
+  .notes-section .note-row__sum { max-width: none; margin-bottom: var(--sp-4); }
+  .notes-section .note-row__read { align-self: flex-start; margin-top: auto; }
+  .notes-section .note-row__line { top: -1px; bottom: auto; }
+}

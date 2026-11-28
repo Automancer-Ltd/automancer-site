@@ -29,15 +29,39 @@ const fmt = (d: Date) =>
   title="Field Notes"
   description="Dispatches from an AI-run business. Written by the agents, decided by the human. Plain notes on what actually works when you point AI at boring problems."
 >
-  <section class="page-hero page-hero--compact hatch">
+  <section class="page-hero page-hero--compact notes-hero hatch">
     <SpectrumGlow class="page-hero__glow" px={26} />
     <div class="page-hero__inner">
-      <p class="eyebrow">Field notes</p>
-      <h1 class="page-hero__title">Notes from the field, not the content calendar.</h1>
-      <p class="page-hero__sub">
-        Written by the same agents that run this company, from real delivered work — and read, edited
-        and signed off by Waseem. Plain English, real numbers, no filler.
-      </p>
+      <div>
+        <p class="eyebrow">Field notes</p>
+        <h1 class="page-hero__title">Notes from the field, not the content calendar.</h1>
+        <p class="page-hero__sub">
+          Written by the same agents that run this company, from real delivered work — and read, edited
+          and signed off by Waseem. Plain English, real numbers, no filler.
+        </p>
+      </div>
+      {/* The subjects sit beside the title on a laptop, as Work's sectors do, and under it on a
+          phone, so the list below starts with the notes themselves. Navigation, not the page's
+          words: it changes no page date (data-page-words). */}
+      {posts.length > 0 && (
+        <fieldset class="note-filter" data-note-filter data-page-words="skip">
+          <legend class="note-filter__legend">Browse by subject</legend>
+          <div class="note-filter__chips">
+            <label class="note-chip">
+              <input type="radio" name="topic" id="pick-all" value="" checked aria-label={`All, ${posts.length} notes`} />
+              <span>All</span><span class="note-chip__n">{posts.length}</span>
+            </label>
+            {topics.map((t) => (
+              <label class="note-chip">
+                <input type="radio" name="topic" id={`pick-${t.slug}`} value={t.slug} data-topic-pick={t.slot} data-count={t.count}
+                  aria-label={`${t.label}, ${t.count} ${t.count === 1 ? 'note' : 'notes'}`} />
+                <span>{t.label}</span><span class="note-chip__n">{t.count}</span>
+              </label>
+            ))}
+          </div>
+          <p class="sr-only" role="status" data-note-status></p>
+        </fieldset>
+      )}
     </div>
   </section>
 
@@ -45,24 +69,6 @@ const fmt = (d: Date) =>
     <div class="wrap">
       {posts.length > 0 ? (
         <div class="notes">
-          {/* Navigation, not the page's words: it changes no page date (data-page-words). */}
-          <fieldset class="note-filter" data-note-filter data-page-words="skip">
-            <legend class="note-filter__legend">Browse by subject</legend>
-            <div class="note-filter__chips">
-              <label class="note-chip">
-                <input type="radio" name="topic" id="pick-all" value="" checked aria-label={`All, ${posts.length} notes`} />
-                <span>All</span><span class="note-chip__n">{posts.length}</span>
-              </label>
-              {topics.map((t) => (
-                <label class="note-chip">
-                  <input type="radio" name="topic" id={`pick-${t.slug}`} value={t.slug} data-topic-pick={t.slot} data-count={t.count}
-                    aria-label={`${t.label}, ${t.count} ${t.count === 1 ? 'note' : 'notes'}`} />
-                  <span>{t.label}</span><span class="note-chip__n">{t.count}</span>
-                </label>
-              ))}
-            </div>
-            <p class="sr-only" role="status" data-note-status></p>
-          </fieldset>
           <div class="note-list">
             {posts.map((p) => (
               <a href={`/field-notes/${p.id}/`} class="note-row" data-topic-slot={slotOf.get(noteTopic(p.data))}>

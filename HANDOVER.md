@@ -126,6 +126,25 @@ The former cache and release-note slices shipped in PRs #164 and #165 respective
 measured every note's opening line already on a 390×844 phone's first screen (17 of 17), so the
 gap is a spacing taste call, not lost content.
 
+## Frontend slice: Field Notes on a laptop, subjects beside the title and notes two to a row (28 November 2026, t28326)
+
+On a 1280x800 laptop `/field-notes/` was one column of 19 notes under a hero whose right half was
+empty: the subject buttons sat below the hero, the newest note's summary was cut off at the bottom of
+the first screen (0 notes whole on it), each note's date and subject were stranded at the far right,
+and the list showed 3.3 notes a screen (6,668 px page).
+
+- "Browse by subject" moved into the hero: beside the title on a laptop, as Work's sectors are, and
+  under the lede on a phone and a tablet (a phone's positions are unchanged: the newest note's title
+  is still at 602 px). The filter's rules now key on `main:has()`, since the picker and the list are
+  in two sections. No words changed; the buttons stay `data-page-words="skip"`.
+- From 64rem the list is two notes to a row (`src/styles/note-rows.css`), each opening with its date
+  and subject; a row's notes share one height and end level on "Read the note".
+- 1280x800: 2 notes whole on the first screen (was 0), 4.7 notes a screen (was 3.3), page 5,150 px
+  (was 6,668). The journey test `open on the newest note, with every subject still within reach`
+  now also checks this on desktop; it fails on production's page. Compare: only `/field-notes/`
+  differs (2 of 68 views). Firefox, through `serveSite`, renders the same.
+- Undo: revert the merge.
+
 ## Slice: search results show where a page sits, and a case study says what it is (28 November 2026, t28281)
 
 Search Console (90 days to 25 November) showed the site found but rarely chosen: /services/ had 82

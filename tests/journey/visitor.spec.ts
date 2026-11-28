@@ -960,6 +960,17 @@ test.describe('with JavaScript off, the field notes', () => {
     if (info.project.name === 'mobile') await expect(first.locator('.note-row__sum')).toBeInViewport({ ratio: 1 });
     const group = page.getByRole('group', { name: 'Browse by subject' });
     await expect(group.getByRole('radio', { name: /^All, / })).toBeInViewport({ ratio: 1 });
+    if (info.project.name === 'desktop') {
+      // On a laptop every subject sits beside the title, and the list opens two notes to a row:
+      // the two newest are side by side, title and summary on the first screen (t28326).
+      for (const pick of await group.getByRole('radio').all()) await expect(pick).toBeInViewport({ ratio: 1 });
+      const second = page.locator('.note-list > a.note-row').nth(1);
+      await expect(first.locator('.note-row__sum')).toBeInViewport({ ratio: 1 });
+      await expect(second.locator('.note-row__sum')).toBeInViewport({ ratio: 1 });
+      const [a, b] = [(await first.boundingBox())!, (await second.boundingBox())!];
+      expect(b.y).toBe(a.y);
+      expect(b.x).toBeGreaterThan(a.x + a.width);
+    }
 
     // On a phone the subjects are one row that scrolls sideways; the page itself never does.
     // The last subject is still there to pick, and picking it narrows the list.
