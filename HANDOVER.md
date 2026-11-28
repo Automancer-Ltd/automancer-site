@@ -7,7 +7,7 @@ It does not outrank anything: `VISION.md` is authority 0 and `SPEC.md` describes
 When this file and `SPEC.md` disagree about what exists, `SPEC.md` and the code are right and this
 file is out of date.
 
-Last updated: 26 November 2026 (About introduces Waseem straight after its introduction, t27060).
+Last updated: 28 November 2026 (breadcrumbs and case-study Article nodes in every page's JSON-LD, t28281).
 
 ## Where the site stands against the vision
 
@@ -125,6 +125,31 @@ The former cache and release-note slices shipped in PRs #164 and #165 respective
 "gap above a field note's first paragraph on phones" slice is dropped from the list: t22126
 measured every note's opening line already on a 390×844 phone's first screen (17 of 17), so the
 gap is a spacing taste call, not lost content.
+
+## Slice: search results show where a page sits, and a case study says what it is (28 November 2026, t28281)
+
+Search Console (90 days to 25 November) showed the site found but rarely chosen: /services/ had 82
+impressions at an average position of 5.8 and no clicks, and Google had never fetched the sitemap
+since 20 July, so `/work/fast-small-business-websites/` (live since July, in the sitemap, linked
+from /work/ and two notes) was "URL is unknown to Google". No page carried a breadcrumb, and a case
+study's JSON-LD said only "a web page".
+
+- Every page below home now has a `BreadcrumbList` (Home › Work › the study, Home › Field Notes ›
+  the note, Home › the page), named by its WebPage node; a case study is an `Article` with the
+  title, description, date, sector and share card it already publishes, and no author (no byline).
+  `tests/structured-data.test.ts` holds both to the built pages, the menu's names and the sitemap;
+  37 of its 38 tests fail on main. Nothing visible changed: compare found 0 of 68 views different.
+- Undo: revert the merge; the nodes are additive.
+
+Next for this thread: (1) In a week, read Search Console's URL inspection for a case study and a
+note (`richResultsResult` should list Breadcrumbs) and whether `/work/fast-small-business-websites/`
+is indexed. (2) Resubmit the sitemap in Search Console (`sitemapsSubmit` through Executor; Waseem's action rules answer "ask" for it, so it needs his yes on a card). Nothing tells Google about a release (IndexNow reaches Bing only, and Google's ping
+endpoint is gone): resubmitting the sitemap after a release that changes words needs a Search
+Console credential the deploy does not have. (3) The truth layer's own checker
+(automancer-bd `tools/check_published.py`) runs on no schedule and no release: run against
+production on 28 November it reported errors the site's own tests pass, among them "~600 people"
+on the care-provider study (not an accepted form of `care_provider_size`) and the release notes'
+percentages. Filed as t28291 (automancer/bd).
 
 ## Frontend slice: About introduces the person you will deal with first (26 November 2026, t27060)
 
