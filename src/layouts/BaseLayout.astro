@@ -5,7 +5,7 @@ import JsonLd from '../components/JsonLd.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 import InlineScript from '../components/InlineScript.astro';
-import { founderNode, organizationNode, websiteNode, webPageNode } from '../data/jsonld';
+import { breadcrumbNode, founderNode, organizationNode, websiteNode, webPageNode } from '../data/jsonld';
 import { cardAlt, pageCardFor } from '../data/share-cards';
 import { markdownTwinPath, staticPages } from '../data/site-content';
 import { abs, pagePath } from '../data/urls';
@@ -55,6 +55,8 @@ const markdownUrl = markdown ? abs(markdown) : markdownTwinPath(Astro.url.pathna
 const SCHEMA_PAGE_TYPES = new Set(['WebPage', 'AboutPage', 'ContactPage', 'CollectionPage']);
 const listedType = staticPages.find((p) => pagePath(p.path) === pagePath(Astro.url.pathname))?.type;
 const jsonLdType = pageType ?? (listedType && SCHEMA_PAGE_TYPES.has(listedType) ? listedType : undefined);
+// Home › section › this page, for search results and agents (t28281); none on home or the 404.
+const breadcrumb = breadcrumbNode(Astro.url.pathname, title);
 
 // Instant page-to-page navigation (Speculation Rules; docs/PERFORMANCE.md).
 // When a visitor hovers a link to one of our pages (or presses it on a touch
@@ -144,6 +146,7 @@ const SPECULATION_RULES = {
         websiteNode(),
         webPageNode({ path: Astro.url.pathname, title, description, type: jsonLdType, image, imageAlt }),
         founderNode(),
+        ...(breadcrumb ? [breadcrumb] : []),
         ...schema,
       ]}
     />

@@ -9,6 +9,7 @@ import { getCollection, render } from 'astro:content';
 import { formatGBP, serviceById } from '../../data/business';
 import { contactHref } from '../../data/enquiry';
 import { caseStudyCard, cardAlt, cardPath } from '../../data/share-cards';
+import { caseStudyNode } from '../../data/jsonld';
 import { SOURCES_ANCHOR, SOURCES_INTRO, evidenceAnchor, evidenceRows } from '../../data/claims';
 
 const auditFrom = formatGBP(serviceById('automation-opportunity-audit').priceFrom);
@@ -45,7 +46,14 @@ const notes = [d.anonymised && 'anonymised', d.status].filter((n): n is string =
 const sourced = evidenceRows(d);
 ---
 
-<BaseLayout title={d.title} description={d.description} image={cardPath('work', entry.id)} imageAlt={cardAlt(caseStudyCard(entry))} markdown={`/work/${entry.id}.md`}>
+<BaseLayout
+  title={d.title}
+  description={d.description}
+  image={cardPath('work', entry.id)}
+  imageAlt={cardAlt(caseStudyCard(entry))}
+  markdown={`/work/${entry.id}.md`}
+  schema={[caseStudyNode({ path: Astro.url.pathname, title: d.title, description: d.description, date: d.date, sector: d.sector, image: cardPath('work', entry.id) })]}
+>
   <article>
     <header class="page-hero page-hero--compact case-opening hatch">
       <SpectrumGlow class="page-hero__glow" px={26} />
