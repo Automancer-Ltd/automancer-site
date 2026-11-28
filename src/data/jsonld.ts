@@ -127,6 +127,38 @@ export function serviceCatalogNode() {
   };
 }
 
+/**
+ * The sections a page can sit under, named as the site's navigation names them. A page in one
+ * of them (a case study, a field note) has that section between Home and itself.
+ */
+const BREADCRUMB_SECTIONS: readonly { path: string; name: string }[] = [
+  { path: '/work/', name: 'Work' },
+  { path: '/field-notes/', name: 'Field Notes' },
+];
+
+/**
+ * Where a page sits on the site, as a schema.org BreadcrumbList (t28281): Home, its section if it
+ * has one, then the page under its own title. Search engines show the trail in place of the bare
+ * URL; an agent reads the same hierarchy the navigation shows. Home and the 404 page have none.
+ */
+export function breadcrumbNode(path: string, title: string) {
+  const own = pagePath(path);
+  if (own === '/' || own === '/404/') return undefined;
+  const url = new URL(own, business.url).toString();
+  const section = BREADCRUMB_SECTIONS.find((s) => own !== s.path && own.startsWith(s.path));
+  const trail = [{ name: 'Home', path: '/' }, ...(section ? [section] : []), { name: title, path: own }];
+  return {
+    '@type': 'BreadcrumbList',
+    '@id': `${url}#breadcrumb`,
+    itemListElement: trail.map((crumb, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: crumb.name,
+      item: new URL(crumb.path, business.url).toString(),
+    })),
+  };
+}
+
 export function webPageNode(opts: { path: string; title: string; description: string; type?: string; datePublished?: string; dateModified?: string; image?: string; imageAlt?: string }) {
   const url = new URL(pagePath(opts.path), business.url).toString();
   // The page's share card, the same picture og:image names.
@@ -152,6 +184,7 @@ export function webPageNode(opts: { path: string; title: string; description: st
     inLanguage: 'en-GB',
     ...(opts.datePublished ? { datePublished: opts.datePublished } : {}),
     ...(opts.dateModified ? { dateModified: opts.dateModified } : {}),
+    ...(breadcrumbNode(opts.path, opts.title) ? { breadcrumb: { '@id': `${url}#breadcrumb` } } : {}),
     ...image,
   };
 }
@@ -192,5 +225,39 @@ export function articleNode(opts: ArticleNodeOpts) {
         : { '@type': 'Person', name: authorName },
     publisher: { '@id': ORG_ID },
     ...(opts.articleSection ? { articleSection: [opts.articleSection] } : {}),
+  };
+}
+
+export interface CaseStudyNodeOpts {
+  path: string;
+  title: string;
+  description: string;
+  /** The study's date, the `datePublished` /api/case-studies.json gives. */
+  date: Date;
+  sector: string;
+  /** Root-relative path of the study's share card (src/data/share-cards.ts). */
+  image: string;
+}
+
+/**
+ * Article node for a case study (t28281): before it a study's graph said only "a web page", so
+ * neither a search engine nor an agent could tell a write-up of delivered work from any other
+ * page. Every value is one the page or /api/case-studies.json already publishes.
+ */
+export function caseStudyNode(opts: CaseStudyNodeOpts) {
+  const url = new URL(pagePath(opts.path), business.url).toString();
+  return {
+    '@type': 'Article',
+    '@id': `${url}#case-study`,
+    headline: opts.title,
+    description: opts.description,
+    url,
+    mainEntityOfPage: { '@id': `${url}#webpage` },
+    inLanguage: 'en-GB',
+    datePublished: opts.date.toISOString(),
+    image: `${business.url}${opts.image}`,
+    // No author: a study carries no byline, so the graph names none. The company publishes it.
+    publisher: { '@id': ORG_ID },
+    articleSection: ['Case study', opts.sector],
   };
 }
