@@ -1,5 +1,16 @@
 # Release notes
 
+## v2026.11.28.3 — 28 November 2026
+
+Field Notes are easier to scan on a laptop, and case studies are clearer in search results.
+
+### Improvements
+
+- On a laptop, Field Notes show the subject picker beside the title and fit two notes across each row. More notes fit on screen, while the phone layout stays the same.
+- Search results can show where each page sits on the site, and case studies include details such as their title, summary, date and sector.
+- Pages, the logo, fonts and images load from a nearby copy more often.
+
+
 ## v2026.11.28.2 — 28 November 2026
 
 Site checks now rebuild an out-of-date site before checking it, so changes are checked against the latest pages.
