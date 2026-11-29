@@ -29,16 +29,16 @@
     "astro": "^7.4.13",
     "node-html-parser": "^9.0.7",
     "resvg-napi": "0.15.0",
-    "sharp": "0.35.5"
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@playwright/test": "1.65.1",
     "axe-core": "^4.14.1",
     "happy-dom": "^21.0.4",
-    "oxlint": "^1.94.0",
-    "tsrs": "7.1.0-beta.tsrs3",
+    "oxlint": "^1.95.0",
+    "tsrs": "7.1.0-beta.tsrs5",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
