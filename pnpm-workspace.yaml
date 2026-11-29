@@ -21,4 +21,5 @@ minimumReleaseAgeStrict: true
 trustPolicy: no-downgrade
 trustPolicyExclude:
   # pnpm ranks the two-factor bootstrap publish above tsrs's GitHub trusted publishing.
-  - tsrs@7.1.0-beta.tsrs3
+  # 7.1.0-beta.tsrs5: npm provenance names oxc-project/tsrs, .github/workflows/release.yml on main (t29238).
+  - tsrs@7.1.0-beta.tsrs5
