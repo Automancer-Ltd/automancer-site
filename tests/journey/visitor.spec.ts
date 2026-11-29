@@ -976,6 +976,26 @@ test('a field note opens with its first line in view and ends with the next note
   expect(hrefs[0]).toBe('/field-notes/what-governed-ai-means-and-why-it-matters/');
   await expectNoSidewaysScroll(page);
 
+  // The note's contents end with the note: once the next notes are being read, neither the
+  // phone's bar nor the laptop's rail is still pinned over or beside them (t29168).
+  const phone = viewport.width < 1024;
+  // The bar has gone up under the fixed nav; the rail has ended above the notes beside it.
+  const gap = await page.evaluate(async (phone) => {
+    const list = document.querySelector('[data-read-next] .note-list')!;
+    scrollTo({ top: list.getBoundingClientRect().top + scrollY - innerHeight / 5, behavior: 'instant' });
+    await new Promise(requestAnimationFrame);
+    const until = phone ? document.querySelector('.nav')!.getBoundingClientRect().bottom : list.getBoundingClientRect().top;
+    return until - document.querySelector(phone ? 'details.toc' : 'nav.toc')!.getBoundingClientRect().bottom;
+  }, phone);
+  expect(gap, 'the contents are still pinned while the next notes are read').toBeGreaterThanOrEqual(0);
+  if (!phone) {
+    // On a laptop the three notes share one row, each opening with its date and subject, as the index does.
+    const boxes = await notes.evaluateAll((as) => as.map((a) => a.getBoundingClientRect().top));
+    expect(new Set(boxes).size).toBe(1);
+    const meta = notes.first().locator('.note-row__meta');
+    expect((await meta.boundingBox())!.y).toBeLessThan((await notes.first().locator('.note-row__title').boundingBox())!.y);
+  }
+
   await notes.first().scrollIntoViewIfNeeded();
   await notes.first().click();
   await expect(page).toHaveURL(/\/field-notes\/what-governed-ai-means-and-why-it-matters\/$/);
