@@ -247,6 +247,8 @@ function start(form: HTMLFormElement): void {
   }
   function securityCheckUnavailable(): void {
     clearTimeout(turnstileLoadTimer);
+    clearTimeout(turnstileRenderTimer);
+    checkToken = '';
     turnstileState = 'failed';
     showDeliveryError(SECURITY_CHECK_COPY);
     settleWaiter('');
@@ -285,7 +287,6 @@ function start(form: HTMLFormElement): void {
     } else if (said === 'expired') {
       checkToken = '';
     } else if (said === 'error') {
-      checkToken = '';
       securityCheckUnavailable();
     }
   });
@@ -299,7 +300,8 @@ function start(form: HTMLFormElement): void {
     // A stalled or refused frame says nothing. Offer the draft without
     // making the visitor wait for the browser's network timeout.
     turnstileLoadTimer = setTimeout(securityCheckUnavailable, 10_000);
-    slot.append(checkFrame);
+    delete slot.dataset.mounted;
+    slot.replaceChildren(checkFrame);
   }
   form.addEventListener('focusin', loadTurnstile);
   form.addEventListener('pointerdown', loadTurnstile);
@@ -323,6 +325,7 @@ function start(form: HTMLFormElement): void {
   let turnstileFailures = 0;
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (submitBtn.disabled) return;
     clearError();
 
     const [nameEl, emailEl, companyEl, timeSinkEl, teamEl, extraEl] = fieldControls as [
@@ -353,6 +356,10 @@ function start(form: HTMLFormElement): void {
       return failField(null, `Your message is over the ${limits.message}-character limit across the message, team size and extra boxes. Please shorten any of them.`);
     }
 
+    // A failed frame can recover on its own until the visitor sends again.
+    // If it still has no token, start a fresh check without reloading the draft.
+    if (turnstileState === 'failed' && !checkToken) turnstileState = 'idle';
+    loadTurnstile();
     if (turnstileState === 'loaded') renderTurnstile();
     let token = turnstileToken();
     if (!token && (turnstileState === 'loading' || turnstileState === 'ready')) {
@@ -364,7 +371,6 @@ function start(form: HTMLFormElement): void {
     }
     if (!token) {
       if (turnstileState === 'failed' || !slot) return securityCheckUnavailable();
-      loadTurnstile();
       return showError('Please complete the security check above.');
     }
 

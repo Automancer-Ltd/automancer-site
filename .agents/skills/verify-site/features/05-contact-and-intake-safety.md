@@ -30,6 +30,7 @@ picked and named above the first field.
   (`security.spec.ts`, t27305): the frame cannot read a field or navigate the page, and a token
   posted by anything but the frame is ignored.
 - `a slow security script offers email without losing the draft or preventing a later send`.
+- `Send retries a failed security check and submits the preserved enquiry once`.
 - `a refused or failed send keeps the enquiry and never shows an error code` and
   `a blocked security check offers a draft even when the clipboard is denied`.
 - `with JavaScript off` › `offers email where the contact form would have been`.
