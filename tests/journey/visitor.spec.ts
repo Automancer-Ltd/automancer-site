@@ -795,19 +795,67 @@ test('Send retries a failed security check and submits the preserved enquiry onc
   })]);
 });
 
+test('correcting a draft during the security check cancels the pending send', async ({ page }) => {
+  const posted = await stubIntake(page, { status: 200, body: { ok: true } });
+  await page.route('**/challenges.cloudflare.com/**', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `window.turnstile = { render(el, options) {
+      const button = document.createElement('button');
+      button.textContent = 'Complete check';
+      button.onclick = () => { options.callback('journey-token'); button.remove(); };
+      document.querySelector(el).append(button);
+      return 'journey-widget';
+    } }; window.onTurnstileLoad();`,
+  }));
+  await page.goto('/contact/');
+  await page.locator('#name').fill(ENQUIRY.name);
+  await page.locator('#email').fill('old-address@example.com');
+  await page.locator('#time-sink').fill(ENQUIRY.time_sink);
+  const send = page.locator('#contact-form button[type="submit"]');
+  await send.click();
+  await expect(send).toHaveText('Sending…');
+
+  await page.locator('#email').fill(ENQUIRY.email);
+  await expect(send).toBeEnabled();
+  await page.frameLocator('.turnstile-slot iframe').getByRole('button', { name: 'Complete check' }).click();
+  expect(posted, 'finishing the check must not send to the old reply address').toEqual([]);
+  await expect(page.locator('#email')).toHaveValue(ENQUIRY.email);
+
+  await send.click();
+  await expect(page.locator('#form-confirm')).toBeVisible();
+  expect(posted).toEqual([expect.objectContaining({ email: ENQUIRY.email, message: ENQUIRY.time_sink })]);
+});
+
 test('a refused or failed send keeps the enquiry and never shows an error code', async ({ page }, info) => {
   const posted = await stubIntake(page, { status: 403, body: { error: 'turnstile_failed' } });
+  const started = Promise.withResolvers<void>();
+  const releaseReply = Promise.withResolvers<void>();
+  await page.route(ENDPOINT_URL, async (route) => {
+    if (route.request().method() === 'POST') {
+      started.resolve();
+      await releaseReply.promise;
+    }
+    await route.fallback();
+  });
   await page.goto('/contact/');
   await page.locator('#name').fill(ENQUIRY.name);
   await page.locator('#email').fill(ENQUIRY.email);
   await page.locator('#time-sink').fill(ENQUIRY.time_sink);
-  await page.getByRole('button', { name: 'Send it to Waseem' }).click();
+  const replyAddress = page.locator('#email');
+  try {
+    await page.getByRole('button', { name: 'Send it to Waseem' }).click();
+    await started.promise;
+    await expect(replyAddress).not.toBeEditable();
+  } finally {
+    releaseReply.resolve();
+  }
 
   const error = page.locator('#form-error');
   await expect(error).toBeVisible();
   await expect(error).not.toContainText('turnstile_failed');
   await expect(page.locator('#form-confirm')).toBeHidden();
   // Nothing the visitor typed is lost, and they can try again.
+  await expect(replyAddress).toBeEditable();
   await expect(page.locator('#time-sink')).toHaveValue(ENQUIRY.time_sink);
   await expect(page.getByRole('button', { name: 'Send it to Waseem' })).toBeEnabled();
   expect(posted).toHaveLength(1);

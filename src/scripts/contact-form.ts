@@ -93,7 +93,7 @@ function start(form: HTMLFormElement): void {
   const carried = byId('service-carried');
   const optionalDetails = byId<HTMLDetailsElement>('optional-details');
   const optionalService = byId('optional-service');
-  const servicePick = byId('service-pick');
+  const servicePick = byId<HTMLFieldSetElement>('service-pick');
   const serviceRadios = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="service"]'));
   const slot = form.querySelector<HTMLElement>('.turnstile-slot');
   const fieldControls = ['name', 'email', 'company', 'time_sink', 'team_size', 'extra'].map(control);
@@ -223,13 +223,13 @@ function start(form: HTMLFormElement): void {
   let checkFrame: HTMLIFrameElement | null = null;
   let checkToken = '';
   // A Send pressed while the check is still loading or drawing waits for its token.
-  let tokenWaiter: ((token: string) => void) | null = null;
-  function settleWaiter(token: string): void {
+  let tokenWaiter: ((token: string | null) => void) | null = null;
+  function settleWaiter(token: string | null): void {
     const waiter = tokenWaiter;
     tokenWaiter = null;
     waiter?.(token);
   }
-  function tokenSoon(ms: number): Promise<string> {
+  function tokenSoon(ms: number): Promise<string | null> {
     return new Promise((resolve) => {
       const timer = setTimeout(() => settleWaiter(''), ms);
       tokenWaiter = (token) => {
@@ -306,6 +306,9 @@ function start(form: HTMLFormElement): void {
   form.addEventListener('focusin', loadTurnstile);
   form.addEventListener('pointerdown', loadTurnstile);
   form.addEventListener('input', () => {
+    // An edit supersedes the draft that Send validated. Keep the check running
+    // so the visitor can send the corrected draft when ready.
+    settleWaiter(null);
     lastInputAt = Date.now();
     loadTurnstile();
     if (turnstileState === 'loaded') scheduleTurnstileRender();
@@ -361,13 +364,14 @@ function start(form: HTMLFormElement): void {
     if (turnstileState === 'failed' && !checkToken) turnstileState = 'idle';
     loadTurnstile();
     if (turnstileState === 'loaded') renderTurnstile();
-    let token = turnstileToken();
+    let token: string | null = turnstileToken();
     if (!token && (turnstileState === 'loading' || turnstileState === 'ready')) {
       submitBtn.disabled = true;
       submitLabel.textContent = 'Sending…';
       token = await tokenSoon(8_000);
       submitBtn.disabled = false;
       submitLabel.textContent = SEND_LABEL;
+      if (token === null) return;
     }
     if (!token) {
       if (turnstileState === 'failed' || !slot) return securityCheckUnavailable();
@@ -385,6 +389,10 @@ function start(form: HTMLFormElement): void {
 
     submitBtn.disabled = true;
     submitLabel.textContent = 'Sending…';
+    // The request now has a fixed draft. Keep it readable while sending and
+    // restore editing on failure, so a successful send can't discard a correction.
+    for (const field of fieldControls) field.readOnly = true;
+    servicePick.disabled = true;
     let sent = false;
 
     try {
@@ -434,6 +442,8 @@ function start(form: HTMLFormElement): void {
       // A Turnstile token is single-use, and any request that reached the
       // API may have spent it: a resend with the old one gets a 403.
       if (!sent) resetTurnstile();
+      for (const field of fieldControls) field.readOnly = false;
+      servicePick.disabled = false;
       submitBtn.disabled = false;
       submitLabel.textContent = SEND_LABEL;
     }
