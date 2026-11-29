@@ -1,5 +1,16 @@
 # Release notes
 
+## v2026.11.29.1 — 29 November 2026
+
+The enquiry form now has a clearer path through sending, and the Services page presents its information consistently.
+
+### Improvements
+
+- If a security check fails while you send an enquiry, the form retries the check so you can continue.
+- Corrections you make to your contact details remain in the form while your enquiry is sending.
+- The Services page and its Markdown version now use the same wording.
+
+
 ## v2026.11.28.3 — 28 November 2026
 
 Field Notes are easier to scan on a laptop, and case studies are clearer in search results.
