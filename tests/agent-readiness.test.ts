@@ -373,6 +373,7 @@ describe('/api/*.json endpoints', () => {
       priceSpecification?: {
         '@type'?: string;
         price?: number;
+        minPrice?: number;
         priceCurrency?: string;
         unitCode?: string;
         description?: string;
@@ -384,10 +385,13 @@ describe('/api/*.json endpoints', () => {
       const offer = offers!.find((candidate) => candidate.itemOffered?.name === service.name);
       expect(offer, `JSON-LD has no Offer for ${service.name}`).toBeTruthy();
       expect(offer!['@type'], `${service.name} is not a schema.org Offer`).toBe('Offer');
+      // A from-price is the lowest the service costs (minPrice), never its price (t29077): the page
+      // says "from £450", and price: 450 told a machine the Audit costs £450.
       expect(
-        [offer!.priceSpecification?.price, offer!.priceSpecification?.priceCurrency],
+        [offer!.priceSpecification?.minPrice, offer!.priceSpecification?.priceCurrency],
         `${service.name} structured price disagrees with its published from-price`
       ).toEqual([service.priceFrom, 'GBP']);
+      expect(offer!.priceSpecification?.price, `${service.name} states its from-price as a fixed price`).toBeUndefined();
       expect(
         offer!.priceSpecification?.description,
         `${service.name} structured price must say it is a from-price excluding VAT`

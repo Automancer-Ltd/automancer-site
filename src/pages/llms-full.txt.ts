@@ -12,6 +12,7 @@ import { business } from '../data/business';
 import { build } from '../data/build';
 import { abs } from '../data/urls';
 import { getStudies, getNotes, noteText, staticPages, studyText } from '../data/site-content';
+import { noteByline } from '../data/byline';
 import { staticBodies } from '../data/static-markdown';
 
 const RULE = '='.repeat(72);
@@ -46,7 +47,7 @@ export const GET: APIRoute = async () => {
     pushSection(`/work/${e.id}`, e.data.title, e.data.description, studyText(e));
   }
   for (const e of notes) {
-    pushSection(`/field-notes/${e.id}`, e.data.title, e.data.description, noteText(e));
+    pushSection(`/field-notes/${e.id}`, e.data.title, e.data.description, `${noteText(e).trimEnd()}\n\n${noteByline(e.data.author)}\n`);
   }
 
   // Legal pages: pointer-only, never transcribed bodies.

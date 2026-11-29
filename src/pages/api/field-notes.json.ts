@@ -4,6 +4,7 @@ import type { APIRoute } from 'astro';
 import { getNotes, abs, claimEvidenceUrls, noteClaims } from '../../data/site-content';
 import { build } from '../../data/build';
 import { noteTopic, noteTopics } from '../../data/note-topics';
+import { noteRoles } from '../../data/byline';
 
 export const GET: APIRoute = async () => {
   const notes = await getNotes();
@@ -20,7 +21,9 @@ export const GET: APIRoute = async () => {
       url: abs(`/field-notes/${e.id}`),
       markdownUrl: abs(`/field-notes/${e.id}.md`),
       datePublished: e.data.date.toISOString(),
-      author: e.data.author,
+      // Who wrote it and who answers for it, as the note's byline says (t29077): author, reviewedBy,
+      // publishedBy and the byline sentence itself.
+      ...noteRoles(e.data.author),
       category: noteTopic(e.data),
       tags: e.data.tags,
       // The truth-layer claims the note states, each with where a person reads its evidence (t25645).

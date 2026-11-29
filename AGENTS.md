@@ -216,6 +216,11 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   a list both show is written once in `src/data/page-words.ts`. Navigation is exempt (`<nav>`,
   `data-page-words="skip"`, button and arrow links); any other exception is named in the test with
   how often it occurs and why.
+- A field note's writer is an Automancer agent and its front matter `author` is the person who
+  reviewed and published it, as the page's byline says (t29077). Every machine view reads the byline
+  and roles from `src/data/byline.ts`; never name the reviewer as a note's author in JSON-LD, the
+  API, the twin or the feeds (`tests/byline.test.ts`). A from-price in structured data is
+  `minPrice`, never `price`.
 - `/privacy/` and `/terms/` are `legalNoMirror` and hash-pinned (`tests/legal-integrity.test.ts`);
   their wording changes only on Waseem's instruction.
 - The contact form never shows a raw API error code (`tests/contact-errors.test.ts`).

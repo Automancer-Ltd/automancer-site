@@ -7,7 +7,7 @@ It does not outrank anything: `VISION.md` is authority 0 and `SPEC.md` describes
 When this file and `SPEC.md` disagree about what exists, `SPEC.md` and the code are right and this
 file is out of date.
 
-Last updated: 28 November 2026 (breadcrumbs and case-study Article nodes in every page's JSON-LD, t28281).
+Last updated: 29 November 2026 (machines are told who wrote a field note the way its page says, t29077).
 
 ## Where the site stands against the vision
 
@@ -126,6 +126,37 @@ The former cache and release-note slices shipped in PRs #164 and #165 respective
 measured every note's opening line already on a 390×844 phone's first screen (17 of 17), so the
 gap is a spacing taste call, not lost content.
 
+## Slice: machines are told who wrote a field note, and that a from-price is a minimum (29 November 2026, t29077)
+
+Every field note's page ends "Written by an Automancer agent · reviewed and published by Waseem
+Ilyas". The machine views said a person wrote it: the BlogPosting's `author` was Waseem's Person
+node on all 19 notes, `/api/field-notes.json` gave `author: "Waseem Ilyas"`, the Markdown twin's
+front matter said the same, and both feeds named him as the author of every note and every case
+study. `llms-full.txt` and the feeds' content left the byline out. Search engines weigh a named
+human author, so this told them something the page does not claim (VISION.md: nothing faked for a
+score; what a machine is told never differs from what a person is shown). Separately, the
+`/services/` JSON-LD stated each from-price as `price: 450`, a fixed price, where the page says
+"from £450".
+
+- `src/data/byline.ts` is the one source of the byline and its roles; the page renders the same
+  sentence from it. JSON-LD: `author` is the Organization, `creditText` is the byline, and the
+  note's WebPage has `reviewedBy` Waseem. API: `author` is "An Automancer agent" (the field is
+  promised, so it stays, with a truthful value), plus additive `reviewedBy`, `publishedBy` and
+  `byline`. Twin front matter: `author`, `reviewedBy`, `publishedBy`. Feeds: the feed's author is
+  the company, each note item names "An Automancer agent" (`authors`, RSS `dc:creator`) and ends
+  with the byline. `llms-full.txt` ends each note with it. Offers use `minPrice`.
+- The front matter field `author` on a note still means the person who reviewed and published it;
+  the page shows that name beside the date, unchanged.
+- Proof: `tests/byline.test.ts` reads the byline off each built page and holds every view to it (5
+  of its 6 tests fail on main); `tests/agent-readiness.test.ts` now requires `minPrice` and no
+  `price`. No page a person reads changed: compare found 1 of 68 views different, /developers/ at
+  390 px with 0 pixels changed (its closed field list names the three new fields). No page's
+  `contentSha256` moved, so no page is re-dated; IndexNow announces the 19 notes and /services/
+  because their structured data changed. Contract: 276 identifiers kept, 3 fields added.
+- Undo: revert the merge. Once released, the three new API fields are promised, so the contract
+  check would stop a plain revert: keep the fields (or list them in `DEPRECATIONS`) and revert the
+  rest.
+
 ## Frontend slice: Field Notes on a laptop, subjects beside the title and notes two to a row (28 November 2026, t28326)
 
 On a 1280x800 laptop `/field-notes/` was one column of 19 notes under a hero whose right half was
@@ -217,11 +248,8 @@ the agent byline the page carries.
 - Proof the check catches drift: on main's twins it fails with 263 and 52 sentences (its 53rd line is an exception-count message).
 - Undo: revert the merge. Nothing else reads `page-words.ts`.
 
-Next for this line: the JSON-LD still names Waseem Ilyas as each field note's author
-(`articleNode()`), where the page says an agent wrote it and he reviewed and published it.
-Whether `author` should become the organisation, with Waseem as `editor`, is a wording call about
-who wrote the notes: ask before changing it. `llms-full.txt` reads `noteText()` and `studyText()`
-(the body), so it has the case-study sector and client lines but not the notes' byline.
+Next for this line: shipped in t29077 (below): every machine view now names an agent as each
+note's writer and Waseem as its reviewer and publisher, and llms-full.txt carries the byline.
 
 ## Performance slice: a page kept from an earlier release still runs its script (25 November 2026, t26531)
 

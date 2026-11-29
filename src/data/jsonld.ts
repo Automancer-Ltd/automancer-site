@@ -9,6 +9,7 @@
  *     priceValidUntil. Omit rather than guess.
  */
 import { business, services } from './business';
+import { noteByline } from './byline';
 import { pagePath } from './urls';
 
 const ORG_ID = `${business.url}/#organization`;
@@ -95,6 +96,8 @@ export function serviceCatalogNode() {
       '@type': 'OfferCatalog',
       '@id': `${business.url}/services/#offer-catalog`,
       name: 'Services and published from-prices (GBP, excluding VAT)',
+      // A from-price is the lowest a service costs, not its price: schema.org's minPrice says
+      // that, where price told a machine "£450" for what the page calls "from £450" (t29077).
       itemListElement: services.map((service) => ({
         '@type': 'Offer',
         '@id': `${business.url}/services/#offer-${service.id}`,
@@ -110,7 +113,7 @@ export function serviceCatalogNode() {
           service.priceUnit === 'month'
             ? {
                 '@type': 'UnitPriceSpecification',
-                price: service.priceFrom,
+                minPrice: service.priceFrom,
                 priceCurrency: 'GBP',
                 description: 'Published from-price, excluding VAT.',
                 billingIncrement: 1,
@@ -118,7 +121,7 @@ export function serviceCatalogNode() {
               }
             : {
                 '@type': 'PriceSpecification',
-                price: service.priceFrom,
+                minPrice: service.priceFrom,
                 priceCurrency: 'GBP',
                 description: 'Published from-price, excluding VAT.',
               },
@@ -159,7 +162,12 @@ export function breadcrumbNode(path: string, title: string) {
   };
 }
 
-export function webPageNode(opts: { path: string; title: string; description: string; type?: string; datePublished?: string; dateModified?: string; image?: string; imageAlt?: string }) {
+/** A person a page names, by @id when it is the founder the graph already describes. */
+function personRef(name: string) {
+  return name === founderNode().name ? { '@id': founderNode()['@id'] } : { '@type': 'Person', name };
+}
+
+export function webPageNode(opts: { path: string; title: string; description: string; type?: string; datePublished?: string; dateModified?: string; image?: string; imageAlt?: string; reviewedBy?: string }) {
   const url = new URL(pagePath(opts.path), business.url).toString();
   // The page's share card, the same picture og:image names.
   const image = opts.image
@@ -185,6 +193,8 @@ export function webPageNode(opts: { path: string; title: string; description: st
     ...(opts.datePublished ? { datePublished: opts.datePublished } : {}),
     ...(opts.dateModified ? { dateModified: opts.dateModified } : {}),
     ...(breadcrumbNode(opts.path, opts.title) ? { breadcrumb: { '@id': `${url}#breadcrumb` } } : {}),
+    // The person the page says reviewed it (a field note's byline, t29077).
+    ...(opts.reviewedBy ? { reviewedBy: personRef(opts.reviewedBy) } : {}),
     ...image,
   };
 }
@@ -197,6 +207,7 @@ export interface ArticleNodeOpts {
   title: string;
   description: string;
   date: Date;
+  /** The person who reviewed and published the note (its front matter `author`). */
   author: string;
   body?: string;
   articleSection?: string;
@@ -204,10 +215,15 @@ export interface ArticleNodeOpts {
   image: string;
 }
 
-/** BlogPosting node for field notes. */
+/**
+ * BlogPosting node for field notes. The page's byline says an Automancer agent wrote the note and
+ * a person reviewed and published it (src/data/byline.ts), so the author is the company whose agent
+ * wrote it, the WebPage names the reviewer (reviewedBy), and creditText carries the byline in the
+ * page's words. Before t29077 the graph named the reviewer as the author.
+ */
 export function articleNode(opts: ArticleNodeOpts) {
   const url = new URL(pagePath(opts.path), business.url).toString();
-  const authorName = opts.author || founderNode().name;
+  const reviewer = opts.author || founderNode().name;
   return {
     '@type': 'BlogPosting',
     '@id': `${url}#article`,
@@ -219,10 +235,8 @@ export function articleNode(opts: ArticleNodeOpts) {
     datePublished: opts.date.toISOString(),
     wordCount: wordCount(opts.body),
     image: `${business.url}${opts.image}`,
-    author:
-      authorName === founderNode().name
-        ? { '@id': founderNode()['@id'] }
-        : { '@type': 'Person', name: authorName },
+    author: { '@id': ORG_ID },
+    creditText: noteByline(reviewer),
     publisher: { '@id': ORG_ID },
     ...(opts.articleSection ? { articleSection: [opts.articleSection] } : {}),
   };
