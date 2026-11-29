@@ -159,7 +159,12 @@ async function capture(context, route) {
     }
   });
   const layout = await page.evaluate(boxes);
-  const png = await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
+  // Firefox captures nothing taller than 32,767 px: a longer page (a phone's /releases/) is
+  // compared by pixels down to there, and by its element boxes all the way.
+  const size = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight }));
+  const clip = context.browser()?.browserType().name() === 'firefox' && size.height > 32767 ? { x: 0, y: 0, width: size.width, height: 32767 } : undefined;
+  if (clip) console.error(`${route}: firefox compares pixels to 32767 of ${size.height} px`);
+  const png = await page.screenshot({ fullPage: true, clip, animations: 'disabled', caret: 'hide' });
   const result = { status: response?.status(), png, boxes: layout, errors, refused: await page.evaluate(() => window.__refused) };
   await page.close();
   return result;

@@ -9,17 +9,20 @@
 // shows that whoever submits URLs for automancer.uk can also publish files there.
 //
 // Two steps, because only the build can see the release before it is live:
-//   --plan   (deploy.yml build job, before the deploy) compares the build's page index with the one
-//            production serves now, page by page on its words (`contentSha256`, the same hash that
-//            dates pages, src/integrations/page-dates.ts): new, changed and removed pages are the
-//            release's changes. When production does not yet serve the key (the first release that
-//            announces, or a new key), or cannot be read, every page in the sitemap is announced.
-//            Writes `urls=<JSON array>` to $GITHUB_OUTPUT.
+//   --plan   (deploy.yml build job, before the deploy) compares the build with what production
+//            serves now, page by page, on everything a search result is made from: the page's words
+//            (`contentSha256` in /api/pages.json, the same hash that dates pages,
+//            src/integrations/page-dates.ts) and its search listing (`searchListing()`: the <title>,
+//            meta description and robots, canonical URL and structured data in its <head>). New,
+//            changed and removed pages are the release's changes. When production does not yet
+//            serve the key (the first release that announces, or a new key), or cannot be read,
+//            every page in the sitemap is announced. Writes `urls=<JSON array>` to $GITHUB_OUTPUT.
 //   --submit (deploy.yml journey job, once production serves the release) checks that production
 //            serves the key file, then posts the planned URLs (INDEXNOW_URLS, a JSON array).
 //
 // usage, from the repository root:
-//   node ops/indexnow.mjs --plan --dist=dist [--from=https://automancer.uk]
+//   node ops/indexnow.mjs --plan --dist=dist [--from=https://automancer.uk]   (--from may be a local
+//        copy, such as `pnpm run serve` on an earlier build: pages are read at its address)
 //   INDEXNOW_URLS='["https://automancer.uk/"]' node ops/indexnow.mjs --submit [--from=https://automancer.uk] [--dry-run]
 //
 // A release is never held back by a search engine: if the engine is busy (429), down (5xx) or
@@ -59,30 +62,64 @@ export function wordHashes(index) {
   return out;
 }
 
+// What a search engine lists a page by, besides its words. A release that changed only these
+// announced nothing until t29005: t27598 gave 22 pages their whole <title> and description and
+// announced them by hand; t28281 added breadcrumbs to 32 pages' structured data unannounced.
+const LISTING = /<title>[\s\S]*?<\/title>|<meta name="(?:description|robots)"[^>]*>|<link rel="canonical"[^>]*>|<script type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/g;
+
+/** A page's search listing: its <title>, meta description and robots, canonical link and JSON-LD, from its <head>. */
+export function searchListing(html) {
+  const end = html.indexOf('</head>');
+  return (html.slice(0, end < 0 ? undefined : end).match(LISTING) ?? []).join('\n');
+}
+
 /**
- * The URLs a release announces. `sitemap` is the build's page URLs, `built` and `served` its and
- * production's url -> words hash (served null when production could not be read), `keyServed`
- * whether production already serves the key. Pure.
+ * The URLs a release announces, each with why. `sitemap` is the build's page URLs; `built` and
+ * `served` are its and production's url -> { words, listing } (served null when production could
+ * not be read; a served listing is undefined when that page could not be read, and the page is
+ * announced). `keyServed` is whether production already serves the key. Pure.
  */
 export function plan({ sitemap, built, served, keyServed }) {
   if (!served || !keyServed) {
-    return { reason: served ? 'production does not serve the key yet' : 'production could not be read', urls: [...sitemap] };
+    const reason = served ? 'production does not serve the key yet' : 'production could not be read';
+    return { reason, urls: [...sitemap], why: sitemap.map(() => reason) };
   }
   const listed = new Set(sitemap);
   const urls = [];
+  const why = [];
+  const add = (url, what) => (urls.push(url), why.push(what));
   for (const url of sitemap) {
-    const hash = built.get(url);
+    const page = built.get(url);
     // A sitemap page with no published hash cannot be compared; it is announced with every page.
-    if (hash !== undefined && served.get(url) !== hash) urls.push(url);
+    if (page?.words === undefined) continue;
+    const was = served.get(url);
+    if (!was) add(url, 'new page');
+    else {
+      const changed = [was.words !== page.words && 'words', was.listing !== page.listing && 'search listing'].filter(Boolean);
+      if (changed.length) add(url, changed.join(' and '));
+    }
   }
   // A page production lists that this release no longer builds was deleted: engines drop it.
-  for (const url of served.keys()) if (!listed.has(url) && !built.has(url)) urls.push(url);
-  return { reason: 'pages whose words changed, were added or were removed', urls };
+  for (const url of served.keys()) if (!listed.has(url) && !built.has(url)) add(url, 'removed');
+  return { reason: 'pages whose words or search listing changed, were added or were removed', urls, why };
 }
 
-async function get(url, fetchImpl) {
-  const res = await fetchImpl(url, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
+async function get(url, fetchImpl, headers = {}) {
+  const res = await fetchImpl(url, { headers, cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
   return { status: res.status, body: await res.text() };
+}
+
+/** The built page file a sitemap URL is served from. */
+const pageFile = (dist, url) => path.join(dist, decodeURIComponent(new URL(url).pathname), 'index.html');
+
+/** The search listing `from` serves for a page URL, or undefined when it cannot be read. */
+async function servedListing(from, url, fetchImpl) {
+  try {
+    const { status, body } = await get(`${from}${new URL(url).pathname}`, fetchImpl, { accept: 'text/html' });
+    return status === 200 ? searchListing(body) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Whether `from` serves the key file holding exactly the key. */
@@ -112,9 +149,22 @@ export async function planRelease({ dist, from = SITE, fetchImpl = fetch, log = 
     served = null;
   }
   const keyServed = served ? await keyServedAt(from, fetchImpl) : false;
-  const result = plan({ sitemap: sitemapUrls(dist), built: wordHashes(index), served, keyServed });
+  const sitemap = sitemapUrls(dist);
+  const built = new Map();
+  for (const [url, words] of wordHashes(index)) {
+    const file = pageFile(dist, url);
+    built.set(url, { words, listing: fs.existsSync(file) ? searchListing(fs.readFileSync(file, 'utf8')) : undefined });
+  }
+  let servedPages = null;
+  if (served) {
+    // Only sitemap pages production lists are read: the others are new, or removed.
+    const read = keyServed ? sitemap.filter((url) => served.has(url)) : [];
+    const listings = new Map(await Promise.all(read.map(async (url) => [url, await servedListing(from, url, fetchImpl)])));
+    servedPages = new Map([...served].map(([url, words]) => [url, { words, listing: listings.get(url) }]));
+  }
+  const result = plan({ sitemap, built, served: servedPages, keyServed });
   log(`indexnow: ${result.urls.length} URL(s) to announce (${result.reason})`);
-  for (const url of result.urls) log(`  ${url}`);
+  result.urls.forEach((url, i) => log(`  ${url} (${result.why[i]})`));
   return result;
 }
 

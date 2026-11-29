@@ -25,7 +25,8 @@
 //   siteFromDist(dist)            (Request) => Promise<Response>, Requests made to https://automancer.uk
 //   serveSite({ dist, port, ... }) the same on a local HTTP port; resolves to { url, server, close }
 //   routeSite(context, dist)      Playwright: answers https://automancer.uk/** in a browser context
-//                                 from dist/ (opens no port)
+//                                 from dist/ (opens no port), uncompressed: Firefox shows a routed
+//                                 body's Brotli or dictionary bytes as text instead of decoding them
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -199,14 +200,19 @@ export async function serveSite({ dist = 'dist', port = 0, host = '127.0.0.1', d
   return { url, server, close: () => new Promise((r) => server.close(r)) };
 }
 
-/** Answer https://automancer.uk/** in a Playwright browser context from `dist`, through the Worker. */
+/** Answer https://automancer.uk/** in a Playwright browser context from `dist`, through the Worker, uncompressed. */
 export async function routeSite(context, dist) {
   const site = siteFromDist(dist);
   await context.route(`${ORIGIN}/**`, async (route) => {
     const request = route.request();
+    // Playwright hands a fulfilled body to the page as it is, and only Chromium then decodes a
+    // Content-Encoding: asking for none gives every engine the same readable page.
+    const headers = Object.entries(await request.allHeaders()).filter(
+      ([name]) => !name.startsWith(':') && !['accept-encoding', 'available-dictionary', 'dictionary-id'].includes(name)
+    );
     const response = await site(new Request(request.url(), {
       method: request.method(),
-      headers: Object.entries(await request.allHeaders()).filter(([name]) => !name.startsWith(':')),
+      headers,
       body: request.postDataBuffer() ?? undefined,
     }));
     await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) });
