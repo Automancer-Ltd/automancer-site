@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.11.29.2 — 29 November 2026
+
+Automancer’s search listings are now submitted for refresh when a page title, description or structured details change, so search engines can pick up those updates.
+
+
 ## v2026.11.29.1 — 29 November 2026
 
 The enquiry form now has a clearer path through sending, and the Services page presents its information consistently.
