@@ -41,7 +41,9 @@ The journeys are listed, with the tests that prove each one, in [`features/`](fe
   Playwright's request routing and the edge Worker. It opens no port and starts no server. Options:
   - `--head=<ref>` compares two commits instead of the working tree.
   - `--engines=chromium,firefox,webkit`, `--widths=390,1280`, `--paths=/,/services/` and
-    `--motion=reduce` change what is opened.
+    `--motion=reduce` change what is opened. Routed pages come uncompressed (Firefox showed
+    Brotli bytes as text until t29005), and Firefox compares pixels only down to 32,767 px, the
+    tallest screenshot it takes (a phone's `/releases/`); boxes are compared all the way.
   - `--no-build` reuses the working tree's `dist/`.
   - `--tolerance=2` is how many colour steps a pixel may move and still count as the same.
 
@@ -50,7 +52,7 @@ The journeys are listed, with the tests that prove each one, in [`features/`](fe
 - On a heavily loaded machine, build first with `pnpm run verify` (a plain `pnpm run build` has no
   monitoring, so the telemetry test fails on it), then `SKIP_BUILD=1 pnpm run journey`: the server
   then starts in about a second (the start allows 180 s, build included).
-- `pnpm run compare origin/main` on an unchanged tree must print `none of 64 page views differ`.
+- `pnpm run compare origin/main` on an unchanged tree must print `none of 68 page views differ`.
   If it does not, the comparison is not trustworthy on this machine: read the first moved element
   it names before believing any other result.
 - WebKit needs system libraries that auto-hst1 and auto-bee lack (`libevent`, `libgtk-4`);

@@ -3,8 +3,9 @@
 // ops/indexnow.mjs plans the announcement in the build job, against what production serves, and
 // posts it once the release is live. These tests run it against the built dist/ served through the
 // edge Worker, as production serves it. They fail when engines would refuse the key (403: the
-// key file missing or holding anything else), when a change would go unannounced, when an
-// unchanged release would announce every page, or when an engine outage would stop a release.
+// key file missing or holding anything else), when a change to a page's words or search listing
+// would go unannounced, when an unchanged release would announce every page, or when an engine
+// outage would stop a release.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -42,7 +43,7 @@ describe('IndexNow', () => {
     expect((await res.text()).trim()).toBe(INDEXNOW_KEY);
   });
 
-  it('announces nothing when the release changes no page words', async () => {
+  it("announces nothing when the release changes no page's words or search listing", async () => {
     const { urls } = await planRelease({ dist: DIST, fetchImpl: production, log: quiet });
     expect(urls).toEqual([]);
   });
@@ -60,6 +61,32 @@ describe('IndexNow', () => {
     const { urls } = await planRelease({ dist: DIST, fetchImpl: servedWith(served, INDEXNOW_KEY), log: quiet });
     const byText = (a: string, b: string) => a.localeCompare(b);
     expect(urls.sort(byText)).toEqual([changed.url, added.url, removed].sort(byText));
+  });
+
+  it('announces the pages whose search listing changed, even when their words did not (t29005)', async () => {
+    const [titled, structured, restamped, unreadable] = builtIndex.pages.map((page) => page.url);
+    const rewrite: Record<string, (html: string) => string> = {
+      // t27598: the whole headline in <title>, the page index unchanged.
+      [titled]: (html) => html.replace(/<title>[\s\S]*?<\/title>/, '<title>A clipped title | Automancer</title>'),
+      // t28281: breadcrumbs added to the structured data.
+      [structured]: (html) => html.replace('"@graph":[', '"@graph":[{"@type":"Thing"},'),
+      // Every release names its own revision and may name a new dictionary: not a listing.
+      [restamped]: (html) =>
+        html.replace(/name="build-revision" content="[^"]*"/, 'name="build-revision" content="0"').replace(/\/_dictionary\/[^"]+/, '/_dictionary/old.txt'),
+    };
+    const served: Fetch = async (input, init) => {
+      const url = new URL(urlOf(input));
+      const page = `${SITE}${url.pathname}`;
+      if (page === unreadable) return new Response('busy', { status: 503 });
+      const res = await production(input, init);
+      return rewrite[page] ? new Response(rewrite[page](await res.text()), res) : res;
+    };
+    const { urls, why } = await planRelease({ dist: DIST, fetchImpl: served, log: quiet });
+    expect(Object.fromEntries(urls.map((url, i) => [url, why[i]]))).toEqual({
+      [titled]: 'search listing',
+      [structured]: 'search listing',
+      [unreadable]: 'search listing',
+    });
   });
 
   it('announces every sitemap page when production does not serve the key yet, or cannot be read', async () => {

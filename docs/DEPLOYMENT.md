@@ -67,17 +67,23 @@ submission with each other ([protocol](https://www.indexnow.org/documentation)).
   announces can publish on automancer.uk), and `.gitleaks.toml` allows that exact value only.
   Changing it re-announces every page once.
 - **Plan** (build job, before the deploy, while production still serves the last release):
-  `node ops/indexnow.mjs --plan --dist=dist` compares the build's `/api/pages.json` with
-  production's by each page's words (`contentSha256`, the hash that dates pages) and lists the
-  pages that were added, changed or removed. When production does not serve the key yet, or cannot
-  be read, it lists every sitemap page. A release that changes no words announces nothing.
+  `node ops/indexnow.mjs --plan --dist=dist` compares the build with production page by page, on
+  its words (`contentSha256` in `/api/pages.json`, the hash that dates pages) and its search
+  listing (`searchListing()`: the `<title>`, meta description and robots, canonical link and JSON-LD
+  in its `<head>`, read from each served page), and lists the pages that were added, changed or
+  removed, each with why. A page whose served copy cannot be read is listed. When production does
+  not serve the key yet, or cannot be read, it lists every sitemap page. A release that changes no
+  words or listings announces nothing; the build revision and dictionary link are not a listing.
+  Until t29005 only the words were compared, so t27598's whole titles went out by hand and
+  t28281's breadcrumbs not at all.
   `/developers/` has no hash in `/api/pages.json`, so it is announced only with every page.
 - **Submit** (journey job, last): `node ops/indexnow.mjs --submit` checks production serves the key
   file, then posts the planned URLs. 200 and 202 (key still being checked) are success. An engine
   that is busy (429), down (5xx) or unreachable warns and never fails the release; 400, 403 (key
   not valid) and 422 (URL not on the host) fail the step, because they are this site's faults.
 - **Check by hand**: `node ops/indexnow.mjs --plan --dist=dist` after a build shows what the next
-  release would announce; `INDEXNOW_URLS='["https://automancer.uk/"]' node ops/indexnow.mjs --submit
+  release would announce (`--from=<address>` plans against any copy, such as `pnpm run serve` on an
+  earlier build); `INDEXNOW_URLS='["https://automancer.uk/"]' node ops/indexnow.mjs --submit
   --dry-run` checks the live key without posting.
 - **Undo**: revert the change. Engines keep the URLs already announced (they are the site's own
   public pages); an announcement cannot be withdrawn and needs none.

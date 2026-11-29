@@ -203,7 +203,8 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   `field`, as a payload path like `releases[].notes`) in `DEPRECATIONS` in `src/data/stability.ts`,
   release that, and remove it only after its sunset, at least 90 days later. A page that moves
   leaves a redirect at its old URL. `tests/published-contract.test.ts` holds the check to the rules.
-- Each release announces the pages whose words it added, changed or removed to the IndexNow
+- Each release announces the pages whose words or search listing (`<title>`, meta description and
+  robots, canonical link, JSON-LD; t29005) it added, changed or removed to the IndexNow
   engines (Bing and those sharing its submissions) once it is live (t26811; `ops/indexnow.mjs`, the
   key file `src/pages/[indexnowKey].txt.ts`, `tests/indexnow.test.ts`; `docs/DEPLOYMENT.md` › Search
   engines). The plan reads `contentSha256` in `/api/pages.json`, so keep that hash on every page.
