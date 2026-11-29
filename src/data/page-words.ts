@@ -136,7 +136,7 @@ export const SERVICES_WORDS = {
   eyebrow: 'Services & pricing',
   title: 'Four ways in. All of them start with a price you can actually see.',
   intro: 'We publish our starting prices so you can check whether we fit your budget before booking a call. Here is what we do, who each service is for, and what it costs to start.',
-  priceNote: ['Every price below is a ', { em: 'from' }, ' price for real work. Where your project is larger, we tell you the full price upfront before we start.'] as Linked,
+  priceNote: ['Every price below is a ', { em: 'from' }, ' price for real work. Where your project is larger, we tell you the full price upfront before we start.'] as readonly Inline[],
   rungsTitle: 'Think of these as rungs.',
   rungsBody: 'Most clients start with an Audit, move to a Sprint or a Build, and keep us on as their AI Ops Partner. You can start at any rung.',
   included: "What's included",
