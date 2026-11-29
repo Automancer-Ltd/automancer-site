@@ -751,7 +751,6 @@ test('a slow security script offers email without losing the draft or preventing
     const send = page.getByRole('button', { name: 'Send it to Waseem' });
     const error = page.locator('#form-error');
     await expect(page.locator('#form-recovery').getByRole('link', { name: business.email })).toBeVisible();
-    await send.click();
     await expect(error).toHaveText('The security check could not load.');
     await expect(page.locator('#time-sink')).toHaveValue(ENQUIRY.time_sink);
     expect(posted).toHaveLength(0);
@@ -767,6 +766,33 @@ test('a slow security script offers email without losing the draft or preventing
   } finally {
     releaseScript.resolve();
   }
+});
+
+test('Send retries a failed security check and submits the preserved enquiry once', async ({ page }) => {
+  const posted = await stubIntake(page, { status: 200, body: { ok: true } });
+  let scriptLoads = 0;
+  await page.route('**/challenges.cloudflare.com/**', (route) => {
+    if (++scriptLoads === 1) return route.abort('failed');
+    return route.fulfill({ contentType: 'text/javascript', body: TURNSTILE_STUB });
+  });
+  await page.goto('/contact/');
+  await page.locator('#name').fill(ENQUIRY.name);
+  const recovery = page.locator('#form-recovery');
+  await expect(recovery.getByRole('link', { name: business.email })).toBeVisible();
+  await page.locator('#email').fill(ENQUIRY.email);
+  await page.locator('#time-sink').fill(ENQUIRY.time_sink);
+  expect(scriptLoads).toBe(1);
+  expect(posted).toHaveLength(0);
+
+  await page.getByRole('button', { name: 'Send it to Waseem' }).click();
+  await expect(page.locator('#form-confirm')).toBeVisible();
+  expect(scriptLoads).toBe(2);
+  expect(posted).toEqual([expect.objectContaining({
+    name: ENQUIRY.name,
+    email: ENQUIRY.email,
+    message: ENQUIRY.time_sink,
+    turnstileToken: 'journey-token',
+  })]);
 });
 
 test('a refused or failed send keeps the enquiry and never shows an error code', async ({ page }, info) => {
