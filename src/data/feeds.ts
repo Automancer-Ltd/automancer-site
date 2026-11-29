@@ -3,6 +3,7 @@
  * RSS 2.0 (full content) and JSON Feed 1.1.
  */
 import { business } from './business';
+import { NOTE_WRITER, noteByline } from './byline';
 import { getStudies, getNotes } from './site-content';
 import { abs, pagePath } from './urls';
 
@@ -17,6 +18,8 @@ export interface FeedItem {
   /** The same content as the page renders it, links absolute (RSS readers
    *  treat content:encoded as HTML; raw Markdown showed as literal ## and **). */
   html: string;
+  /** Who wrote the item, where its page names a writer (a field note's byline). */
+  writer?: string;
 }
 
 const esc = (s: string) =>
@@ -54,15 +57,20 @@ export async function studyFeedItems(): Promise<FeedItem[]> {
 /** Feed items for the field-notes collection, newest first. */
 export async function noteFeedItems(): Promise<FeedItem[]> {
   const notes = await getNotes();
-  return notes.map((e) => ({
-    slug: e.id,
-    path: pagePath(`/field-notes/${e.id}`),
-    title: e.data.title,
-    description: e.data.description,
-    date: e.data.date,
-    body: (e.body ?? '').trim() + '\n',
-    html: absolutise(e.rendered?.html ?? ''),
-  }));
+  // Each note ends with its page's byline, and names its writer as the byline does (t29077).
+  return notes.map((e) => {
+    const byline = noteByline(e.data.author);
+    return {
+      slug: e.id,
+      path: pagePath(`/field-notes/${e.id}`),
+      title: e.data.title,
+      description: e.data.description,
+      date: e.data.date,
+      body: `${(e.body ?? '').trim()}\n\n${byline}\n`,
+      html: `${absolutise(e.rendered?.html ?? '')}<p>${esc(byline)}</p>`,
+      writer: NOTE_WRITER,
+    };
+  });
 }
 
 const escCdata = (s: string) => s.replace(/]]>/g, ']]]]><![CDATA[>');
@@ -75,7 +83,7 @@ export function rssFeed(opts: {
   const feedUrl = new URL(`${opts.collectionPath}rss.xml`, business.url).toString();
   const channel = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
+    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">',
     '<channel>',
     `<title>${esc(`${business.tradingName} — ${opts.collectionTitle}`)}</title>`,
     `<link>${esc(abs(opts.collectionPath))}</link>`,
@@ -90,6 +98,7 @@ export function rssFeed(opts: {
       `<link>${esc(abs(item.path))}</link>`,
       `<guid>${esc(abs(item.path))}</guid>`,
       `<pubDate>${item.date.toUTCString()}</pubDate>`,
+      ...(item.writer ? [`<dc:creator>${esc(item.writer)}</dc:creator>`] : []),
       `<description>${esc(item.description)}</description>`,
       `<content:encoded xmlns:content="http://purl.org/rss/1.0/modules/content/"><![CDATA[${escCdata(item.html)}]]></content:encoded>`,
       '</item>'
@@ -111,7 +120,9 @@ export function jsonFeed(opts: {
     feed_url: new URL(`${opts.collectionPath}feed.json`, business.url).toString(),
     description: business.description,
     language: 'en-GB',
-    authors: [{ name: 'Waseem Ilyas', url: abs('/about') }],
+    // The company publishes both collections; a note names its own writer (t29077). This said
+    // Waseem Ilyas, whom no case study names and every note's byline names as its reviewer.
+    authors: [{ name: business.tradingName, url: abs('/') }],
     items: opts.items.map((item) => ({
       id: abs(item.path),
       url: abs(item.path),
@@ -121,6 +132,7 @@ export function jsonFeed(opts: {
       content_text: item.body,
       content_html: item.html,
       date_published: item.date.toISOString(),
+      ...(item.writer ? { authors: [{ name: item.writer, url: abs('/about') }] } : {}),
     })),
   };
 }

@@ -7,6 +7,7 @@ import SpectrumGlow from '../../components/SpectrumGlow.astro';
 import JsonLd from '../../components/JsonLd.astro';
 import ArticleContents from '../../components/ArticleContents.astro';
 import { articleNode } from '../../data/jsonld';
+import { noteByline } from '../../data/byline';
 import { getCollection, render } from 'astro:content';
 import { formatGBP, serviceById } from '../../data/business';
 import { contactHref } from '../../data/enquiry';
@@ -45,7 +46,7 @@ const published = (await getNotes()).map(asRelatable);
 const next = relatedNotes(asRelatable(entry), published).map((r) => r.note);
 ---
 
-<BaseLayout title={d.title} description={d.description} ogType="article" image={card} imageAlt={cardAlt(fieldNoteCard(entry))} markdown={`/field-notes/${entry.id}.md`}>
+<BaseLayout title={d.title} description={d.description} ogType="article" image={card} imageAlt={cardAlt(fieldNoteCard(entry))} markdown={`/field-notes/${entry.id}.md`} reviewedBy={d.author}>
   <Fragment slot="head">
     <JsonLd
       nodes={[articleNode({ path: Astro.url.pathname, title: d.title, description: d.description, date: d.date, author: d.author, body: entry.body, image: card })]}
@@ -83,10 +84,7 @@ const next = relatedNotes(asRelatable(entry), published).map((r) => r.note);
 
         <footer class="article-head article-foot" style="margin-inline:0; margin-top: clamp(3rem,6vw,5rem)">
           <div class="rule--spectral" style="margin-bottom: var(--sp-8)"></div>
-          <p class="form__micro">
-            Written by an Automancer agent · reviewed and published by {d.author}. Agents do the work;
-            a human makes the call.
-          </p>
+          <p class="form__micro">{noteByline(d.author)}</p>
         </footer>
 
         {/* Navigation, not the note's words: it changes no page date (data-page-words).

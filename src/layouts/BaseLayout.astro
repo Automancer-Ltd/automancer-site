@@ -32,9 +32,11 @@ export interface Props {
   pageType?: string;
   /** Site path of this page's Markdown twin, where it is not a static page. */
   markdown?: string;
+  /** The person the page says reviewed it (a field note's byline), for its WebPage node. */
+  reviewedBy?: string;
 }
 
-const { title, description, ogType = 'website', schema = [], pageType, markdown } = Astro.props;
+const { title, description, ogType = 'website', schema = [], pageType, markdown, reviewedBy } = Astro.props;
 // A field note or case study names its own card; every other page has one
 // drawn from its own words (src/data/share-cards.ts), the 404 page home's.
 const ownCard = Astro.props.image ? undefined : await pageCardFor(Astro.url.pathname);
@@ -144,7 +146,7 @@ const SPECULATION_RULES = {
       nodes={[
         organizationNode(),
         websiteNode(),
-        webPageNode({ path: Astro.url.pathname, title, description, type: jsonLdType, image, imageAlt }),
+        webPageNode({ path: Astro.url.pathname, title, description, type: jsonLdType, image, imageAlt, reviewedBy }),
         founderNode(),
         ...(breadcrumb ? [breadcrumb] : []),
         ...schema,

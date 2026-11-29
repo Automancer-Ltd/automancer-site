@@ -8,6 +8,7 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
 import { formatGBP, serviceById } from './business';
 import { contactHref } from './enquiry';
+import { NOTE_WRITER, noteByline } from './byline';
 import { noteTopic, noteTopics } from './note-topics';
 import { CLAIM_MENTIONS, SOURCES_ANCHOR, SOURCES_INTRO, evidenceAnchor, evidenceRows, publishedClaims, type ClaimId } from './claims';
 import { abs, absHref, pagePath } from './urls';
@@ -180,7 +181,7 @@ export function noteMarkdown(entry: FieldNote): string {
   const head = `# ${d.title}\n\n${d.description}\n\n${longDate(d.date)} · ${noteTopic(d)} · ${d.author}\n\n`;
   const foot = `
 
-Written by an Automancer agent · reviewed and published by ${d.author}. Agents do the work; a human makes the call.
+${noteByline(d.author)}
 
 ## Sounds like your Tuesday?
 
@@ -195,7 +196,10 @@ ${auditLink()}
       url,
       canonical: url,
       type: 'BlogPosting',
-      author: d.author,
+      // The byline's roles (t29077): an agent wrote it, the named person reviewed and published it.
+      author: NOTE_WRITER,
+      reviewedBy: d.author,
+      publishedBy: d.author,
       datePublished: iso(d.date),
     }) + head + noteText(entry).trimEnd() + foot
   );
