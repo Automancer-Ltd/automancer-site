@@ -7,7 +7,7 @@ It does not outrank anything: `VISION.md` is authority 0 and `SPEC.md` describes
 When this file and `SPEC.md` disagree about what exists, `SPEC.md` and the code are right and this
 file is out of date.
 
-Last updated: 29 November 2026 (machines are told who wrote a field note the way its page says, t29077).
+Last updated: 29 November 2026 (a field note's contents end with the note; Keep reading as cards, t29168).
 
 ## Where the site stands against the vision
 
@@ -125,6 +125,26 @@ The former cache and release-note slices shipped in PRs #164 and #165 respective
 "gap above a field note's first paragraph on phones" slice is dropped from the list: t22126
 measured every note's opening line already on a 390×844 phone's first screen (17 of 17), so the
 gap is a spacing taste call, not lost content.
+
+## Frontend slice: the end of a field note, its contents gone and Keep reading as cards (29 November 2026, t29168)
+
+The "On this page" contents of every field note were meant to leave with the note, but they sat in
+one layout with "Keep reading", so they stayed: on a phone the contents bar stayed pinned under the
+nav over the next notes, and on a laptop the rail stood beside them. On a laptop "Keep reading" also
+kept the old row style t28326 retired on the index, each note's date and subject stranded at the
+far right of the reading column.
+
+- "Keep reading" moved out of `.article-layout` into its own `.wrap` in the same section, so the
+  bar and the rail end at the byline. From 64rem its three notes are the index's cards, one row
+  across the page, each opening with its date and subject (`note-rows.css`, rules shared with the
+  index through `:is(.notes-section, .read-next)`). Phones and tablets keep the list as it was. No
+  words changed.
+- 1280x800: "Keep reading" is 425 px tall, down from 634, and every note page is 201 to 287 px
+  shorter. With its list a fifth of the way down a 390x844 screen, the bar's bottom was 45 px below the nav;
+  it is now gone. The journey test `a field note opens with its first line in view and ends with the
+  next notes on its subject` checks both at both widths; it fails on main's build. Compare: only the 19
+  note pages differ (38 of 68 views; at 390 px 0 pixels move at rest).
+- Undo: revert the merge.
 
 ## Slice: machines are told who wrote a field note, and that a from-price is a minimum (29 November 2026, t29077)
 

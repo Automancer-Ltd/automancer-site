@@ -86,9 +86,13 @@ const next = relatedNotes(asRelatable(entry), published).map((r) => r.note);
           <div class="rule--spectral" style="margin-bottom: var(--sp-8)"></div>
           <p class="form__micro">{noteByline(d.author)}</p>
         </footer>
+      </div>
 
-        {/* Navigation, not the note's words: it changes no page date (data-page-words).
-            The "All field notes" link stays outside it, after the byline, as it always was. */}
+      {/* The note's contents (its rail, or its bar on a phone) end with the note, so "Keep reading"
+          sits outside the article's layout, across the page's width.
+          Navigation, not the note's words: it changes no page date (data-page-words).
+          The "All field notes" link stays outside it, after the byline, as it always was. */}
+      <div class="wrap read-next-wrap">
         <nav class="read-next" aria-label="Keep reading" data-read-next data-page-words="skip">
           <h2 class="read-next__title">Keep reading</h2>
           <div class="note-list">
@@ -149,11 +153,13 @@ const next = relatedNotes(asRelatable(entry), published).map((r) => r.note);
 .section.article-body { padding-top: clamp(1.5rem, 4vw, 3.5rem); }
 
 /* "Keep reading" at the end of a field note: the next notes on its subject
-   (src/data/related-notes.ts), in the index's row style at the reading measure. */
+   (src/data/related-notes.ts), in the index's row style; on a laptop its cards, three to a row
+   across the page (note-rows.css), once the note and its contents rail have ended. */
 .read-next { margin-top: clamp(3.5rem, 7vw, 5.5rem); }
 .read-next__title { font-size: var(--t-3); letter-spacing: -0.03em; margin-bottom: var(--sp-6); }
 .note-row--compact { padding-block: clamp(1.25rem, 2.5vw, 1.75rem); }
-.note-row--compact .note-row__title { font-size: var(--t-1); line-height: 1.3; max-width: 30ch; text-wrap: balance; }
+.note-row--compact .note-row__title { font-size: var(--t-1); line-height: 1.3; text-wrap: balance; }
+@media (width < 64rem) { .note-row--compact .note-row__title { max-width: 30ch; } }
 .note-row--compact .note-row__sum { margin-top: var(--sp-2); font-size: .95rem; }
 .read-next__all { margin-top: var(--sp-8); }
 </style>
