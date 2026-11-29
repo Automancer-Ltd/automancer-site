@@ -28,10 +28,10 @@
      with GitHub artifact attestations and verifies the signature, workflow and exact
      `main` commit before publishing the archive with `actions/deploy-pages`. Then it runs
      `ops/verify-production.sh --expected-revision "$GITHUB_SHA" https://automancer.uk`
-     against production itself. A red verify is a red release;
+     against production itself and compares the live assets and `/_carried.json` with the signed
+     archive. A red verify is a red release;
    - the `journey` job then runs the same Playwright visitor journey against `https://automancer.uk`
-     (read-only: the enquiry endpoint and Turnstile are stubbed, nothing is sent), and checks that
-     every file `/_carried.json` lists answers 200 (`node ops/carry-forward.mjs --check`). Last, it
+     (read-only: the enquiry endpoint and Turnstile are stubbed, nothing is sent). Last, it
      announces the release's changed pages to search engines (IndexNow, below).
 3. Record the production verification with estate-watch (`deploy-verify` skill in Executor):
    `deploy.start({ product: "site", url: "https://automancer.uk", commit })` straight after the
@@ -442,19 +442,19 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
   module, Sentry chunk and compression dictionary, under content-hashed names a later Pages
   artifact did not hold, so it loaded with two 404s and ran no script: the phone menu stayed open
   after a tap outside, the contents bar showed no position, and reveals, prefetch and error
-  reports were off. The deploy's build job now runs `node ops/carry-forward.mjs --dist=dist`
-  after the audit: it reads production's `/_carried.json` (every file under `/_astro/` and
-  `/_dictionary/` that release serves, and when each stopped being built), and adds each file
-  this build no longer makes that stopped being built less than 8 days ago (`KEEP_DAYS`: kept
-  pages live 7), as production's own bytes, with its `.br` copy when that decodes to the same
-  bytes. It never overwrites a built file. Without a ledger (the first release with one) it reads
-  the files production's pages and their scripts name. If production cannot be read the release
-  ships with nothing carried and the step says so. The carried files come after the audit
-  because they are earlier releases' audited bytes, and the budgets measure this build's own.
-  Verify: `node ops/carry-forward.mjs --check` (the journey job runs it) asks for every listed
-  file; `curl -sI https://automancer.uk/_dictionary/<the previous release's hash>.txt` answers 200.
-  Roll back by reverting the pull request: the next release then carries nothing, and the files
-  already carried stay only in the release that carried them.
+  reports were off. After the new build's audit, `ops/ci/previous-pages.sh` downloads the archive
+  from the last successful `github-pages` deployment on `main`. It verifies the archive's
+  attestation against that repository, deploy workflow, branch and commit before extracting the
+  asset directories and `/_carried.json` (t28430). `ops/carry-forward.mjs` copies the files this
+  build no longer makes for 8 days after retirement and takes a `.br` copy when it decodes to the
+  same bytes. Files the build made take precedence. An expired or unverifiable archive is skipped
+  with a warning, so an emergency release can still ship. Older cached pages may then lose those
+  files. GitHub retains new Pages archives for 14 days.
+
+  After Pages publishes, the deploy extracts `./_carried.json` from the new signed archive and
+  runs `node ops/carry-forward.mjs --check --manifest=<extracted file>`. It compares the SHA-256
+  of the live ledger and every listed file with the signed release. Roll back by reverting the
+  pull request through the normal Pages release.
 - **HTML byte ranges (t25022):** a range on HTML returns the whole page with `Accept-Ranges: none`.
   Removing the Pages lock changes byte offsets, so a partial copy from Pages can truncate the
   document or cause a Worker error. The local Pages stand-in supports single ranges and the
@@ -725,7 +725,7 @@ starting tree served byte-identical, the candidate-only file back to 404).
 
 ## Verify the signed Pages archive
 
-While GitHub retains the artifact (one day), download it from the deploy run and check the
+While GitHub retains the artifact (14 days), download it from the deploy run and check the
 same archive against the attestation published by that run. Use the full deploy commit shown
 by the run as `commit`.
 

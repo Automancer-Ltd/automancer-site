@@ -38,6 +38,11 @@ jobs:
   build:
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      deployments: read
     outputs:
       pages-artifact-id: ${{ steps.pages-artifact.outputs.artifact_id }}
       indexnow-urls: ${{ steps.indexnow.outputs.urls }}
@@ -107,13 +112,21 @@ jobs:
 
       # Pages kept at the edge, in a browser or in an open tab can come from an earlier release,
       # and name the scripts and compression dictionary that release built (t26531). Add each one
-      # production serves that this build no longer makes and that stopped being built less than
-      # 8 days ago, as production's own bytes, and publish the list (/_carried.json) for the next
-      # release. After the audit: those files belong to releases already audited, and the budgets
-      # measure this build's own. If production cannot be read, nothing is carried and it says so.
+      # the last signed Pages archive serves that this build no longer makes and that stopped being
+      # built less than 8 days ago. After the audit: the budgets measure this build's own files.
       - name: Keep the files earlier releases' pages load
         timeout-minutes: 3
-        run: node ops/carry-forward.mjs --dist=dist --from=https://automancer.uk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(mktemp -d)
+          trap 'rm -rf "$previous"' EXIT
+          if timeout 90s ops/ci/previous-pages.sh "$previous"; then
+            node ops/carry-forward.mjs --dist=dist --previous-dist="$previous"
+          else
+            echo '::warning::No verified prior Pages archive is available. This release will carry no older assets.'
+            node ops/carry-forward.mjs --dist=dist
+          fi
 
       - name: Upload artifact
         id: pages-artifact
@@ -123,6 +136,7 @@ jobs:
           # The action drops dot-prefixed paths by default, which is why
           # /.well-known/ answered 404 in production. GitHub Pages serves them.
           include-hidden-files: true
+          retention-days: 14
 
   deploy:
     needs: build
@@ -181,6 +195,12 @@ jobs:
       - name: Verify production serves the new deploy
         run: ops/verify-production.sh --expected-revision "$GITHUB_SHA" https://automancer.uk
 
+      - name: Verify live assets match the signed Pages archive
+        run: |
+          manifest="$RUNNER_TEMP/carried.json"
+          tar -xOf "$RUNNER_TEMP/pages/artifact.tar" ./_carried.json > "$manifest"
+          node ops/carry-forward.mjs --check --manifest="$manifest"
+
   # The visitor journey against production itself, read-only: the enquiry
   # endpoint and Turnstile are stubbed, so nothing is sent. Its own job, with
   # neither pages: write nor id-token, because it runs `pnpm install`.
@@ -224,12 +244,6 @@ jobs:
         run: pnpm run journey
         env:
           JOURNEY_URL: https://automancer.uk
-
-      # Every script and dictionary this release or an earlier one listed in /_carried.json
-      # answers, so a page kept from an earlier release still runs its script (t26531).
-      - name: Earlier releases' files still answer
-        if: ${{ !cancelled() }}
-        run: node ops/carry-forward.mjs --check --from=https://automancer.uk
 
       # IndexNow (ops/indexnow.mjs): the engines that share its submissions (Bing, Yandex, Seznam,
       # Naver, Yep) hear about the changed pages now rather than on their next crawl. Last, after

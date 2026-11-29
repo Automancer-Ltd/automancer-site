@@ -182,10 +182,11 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   `tests/journey/dictionary.spec.ts`).
 - Each release also serves the files under `/_astro/` and `/_dictionary/` that releases from the
   last 8 days built (t26531): a page kept at the edge, in a browser or in an open tab can be that
-  old and names them. The deploy adds them after the audit (`ops/carry-forward.mjs`, reading
-  production's `/_carried.json`), so the audit and budgets see only this build's own files; the
-  journey job checks every listed file answers (`tests/carry-forward.test.ts`). A new
-  content-named directory a page loads from belongs in `CARRIED_DIRS` there.
+  old and names them. The deploy adds them after the audit (`ops/ci/previous-pages.sh`,
+  `ops/carry-forward.mjs`). It takes them from the previous GitHub Pages deployment's signed
+  archive, and compares the live assets and ledger with the new signed archive after publishing
+  (`tests/carry-forward.test.ts`, t28430). The audit and budgets see only this build's own files.
+  A new content-named directory a page loads from belongs in `CARRIED_DIRS` and the extraction list.
 - Pages are fetched ahead of a click only by Chromium's Speculation Rules (`BaseLayout.astro`) and,
   in browsers that cannot prerender, by `src/scripts/prefetch.ts`: on a mouse hover (t23288), and
   on a touch screen for a link kept on screen half a second (t24026). Reading warms up to three
