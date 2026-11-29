@@ -5,7 +5,7 @@ import { formatGBP, serviceById, serviceOfferAnchor } from '../data/business';
 import { serviceCatalogNode } from '../data/jsonld';
 import { staticPages } from '../data/site-content';
 import { NOT_SURE, contactHref } from '../data/enquiry';
-import { SERVICE_FAQS, SERVICE_OFFERS } from '../data/page-words';
+import { SERVICES_WORDS, SERVICE_FAQS, SERVICE_OFFERS } from '../data/page-words';
 
 const audit = serviceById('automation-opportunity-audit');
 const sprint = serviceById('workflow-implementation-sprint');
@@ -43,12 +43,9 @@ const faqs = SERVICE_FAQS;
     <div class="page-hero__inner">
       <div class="services-hero__grid">
         <div>
-          <p class="eyebrow">Services &amp; pricing</p>
-          <h1 class="page-hero__title">Four ways in. All of them start with a price you can actually see.</h1>
-          <p class="page-hero__sub">
-            We publish our starting prices so you can check whether we fit your budget before booking a call.
-            Here is what we do, who each service is for, and what it costs to start.
-          </p>
+          <p class="eyebrow">{SERVICES_WORDS.eyebrow}</p>
+          <h1 class="page-hero__title">{SERVICES_WORDS.title}</h1>
+          <p class="page-hero__sub">{SERVICES_WORDS.intro}</p>
         </div>
         <nav class="overview-list" aria-label="Services &amp; pricing">
           {overview.map((r) => (
@@ -64,8 +61,7 @@ const faqs = SERVICE_FAQS;
         </nav>
       </div>
       <p class="form__micro services-hero__note">
-        Every price below is a <em>from</em> price for real work. Where your project is larger, we
-        tell you the full price upfront before we start.
+        {SERVICES_WORDS.priceNote.map((part) => (typeof part === 'string' ? part : 'em' in part ? <em>{part.em}</em> : <a href={part.href}>{part.text}</a>))}
       </p>
     </div>
   </section>
@@ -74,11 +70,8 @@ const faqs = SERVICE_FAQS;
   <section class="section section--tight on-near">
     <div class="wrap">
       <div class="section-head services-path">
-        <h2>Think of these as rungs.</h2>
-        <p>
-          Most clients start with an Audit, move to a Sprint or a Build, and keep us on as their AI
-          Ops Partner. You can start at any rung.
-        </p>
+        <h2>{SERVICES_WORDS.rungsTitle}</h2>
+        <p>{SERVICES_WORDS.rungsBody}</p>
       </div>
     </div>
   </section>
@@ -106,11 +99,11 @@ const faqs = SERVICE_FAQS;
             </p>
           </div>
           <div class="offer__includes reveal">
-            <h3>What's included</h3>
+            <h3>{SERVICES_WORDS.included}</h3>
             <ul class="ticks">
               {o.includes.map((it) => <li>{it}</li>)}
             </ul>
-            <p class="offer__catch">{typeof o.catch === 'string' ? o.catch : o.catch.map((part) => (typeof part === 'string' ? part : <a class="tlink" href={part.href}>{part.text}</a>))}</p>
+            <p class="offer__catch">{typeof o.catch === 'string' ? o.catch : o.catch.map((part) => (typeof part === 'string' ? part : 'em' in part ? <em>{part.em}</em> : <a class="tlink" href={part.href}>{part.text}</a>))}</p>
           </div>
         </div>
       </div>
@@ -121,8 +114,8 @@ const faqs = SERVICE_FAQS;
   <section class="section on-near">
     <div class="wrap wrap--text">
       <div class="section-head">
-        <p class="eyebrow">Straight answers</p>
-        <h2>The questions everyone asks.</h2>
+        <p class="eyebrow">{SERVICES_WORDS.faqEyebrow}</p>
+        <h2>{SERVICES_WORDS.faqTitle}</h2>
       </div>
       <div class="faq">
         {faqs.map((f) => (
@@ -139,11 +132,8 @@ const faqs = SERVICE_FAQS;
   <section class="section on-dark cta hatch">
     <div class="cta__glow" aria-hidden="true"></div>
     <div class="wrap">
-      <h2 class="cta__head">Start where it makes sense for you.</h2>
-      <p class="cta__body">
-        Not sure which service fits? Start with an Audit to get a costed plan, and we deduct the
-        audit fee in full if you go ahead with a project.
-      </p>
+      <h2 class="cta__head">{SERVICES_WORDS.closeTitle}</h2>
+      <p class="cta__body">{SERVICES_WORDS.closeBody}</p>
       <div class="cta__ctas">
         <a href={contactHref(audit.id)} class="btn"><span>Book an Audit — from {formatGBP(audit.priceFrom)}</span></a>
         <a href={contactHref(NOT_SURE)} class="btn btn--ghost"><span>Ask us which offer fits</span><span class="btn__arrow">→</span></a>
