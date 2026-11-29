@@ -8,7 +8,7 @@
  */
 import { business, formatGBP, serviceById, serviceOfferAnchor } from './business';
 import { AFTER_SEND_STEPS, contactHref } from './enquiry';
-import { ABOUT_PRINCIPLES, HOME_CAPS, HOME_LADDER, HOME_PROOF, SERVICE_FAQS, SERVICE_OFFERS, linkedMarkdown } from './page-words';
+import { ABOUT_PRINCIPLES, HOME_CAPS, HOME_LADDER, HOME_PROOF, SERVICES_WORDS, SERVICE_FAQS, SERVICE_OFFERS, linkedMarkdown } from './page-words';
 import { abs, absHref } from './urls';
 import { getReleases } from './releases';
 import { noteTopic } from './note-topics';
@@ -101,17 +101,17 @@ Based in Bradford. Working with businesses in Leeds, Manchester and across the U
 }
 
 function servicesBody(): string {
-  return `Services & pricing
+  return `${SERVICES_WORDS.eyebrow}
 
-# Four ways in. All of them start with a price you can actually see.
+# ${SERVICES_WORDS.title}
 
-We publish our starting prices so you can check whether we fit your budget before booking a call. Here is what we do, who each service is for, and what it costs to start.
+${SERVICES_WORDS.intro}
 
-Every price below is a *from* price for real work. Where your project is larger, we tell you the full price upfront before we start.
+${linkedMarkdown(SERVICES_WORDS.priceNote, absHref)}
 
-## Think of these as rungs.
+## ${SERVICES_WORDS.rungsTitle}
 
-Most clients start with an Audit, move to a Sprint or a Build, and keep us on as their AI Ops Partner. You can start at any rung.
+${SERVICES_WORDS.rungsBody}
 
 ${SERVICE_OFFERS.map(
   (o) => `## ${o.service.name} — ${o.amt}${o.per ?? ''} (${o.note})
@@ -124,22 +124,22 @@ ${o.who}
 
 ${button(o.cta, contactHref(o.service.id))}
 
-What's included:
+${SERVICES_WORDS.included}:
 
 ${o.service.includes.map((item) => `- ${item}`).join('\n')}
 
 ${linkedMarkdown(o.catch, absHref)}`
 ).join('\n\n')}
 
-## The questions everyone asks.
+## ${SERVICES_WORDS.faqTitle}
 
-Straight answers.
+${SERVICES_WORDS.faqEyebrow}.
 
 ${SERVICE_FAQS.map(({ q, a }) => `### ${q}\n\n${a}`).join('\n\n')}
 
-## Start where it makes sense for you.
+## ${SERVICES_WORDS.closeTitle}
 
-Not sure which service fits? Start with an Audit to get a costed plan, and we deduct the audit fee in full if you go ahead with a project.
+${SERVICES_WORDS.closeBody}
 
 ${auditButton()} · ${button('Ask us which offer fits', contactHref('not-sure'))}
 `;

@@ -35,8 +35,11 @@ export const HOME_CAPS: readonly { name: string; desc: string }[] = [
   { name: 'AI Ops partnership', desc: 'We stay on, keep your systems running, and automate the next job. Cancel anytime.' },
 ];
 
-/** A passage with links in it: plain text, and the words that link somewhere. */
-export type Linked = string | readonly (string | { text: string; href: string })[];
+/** A passage's inline parts: plain text, the words that link somewhere, and the words set in emphasis. */
+export type Inline = string | { text: string; href: string } | { em: string };
+
+/** A passage with links or emphasis in it: plain text, and the parts a renderer marks up its own way. */
+export type Linked = string | readonly Inline[];
 
 /** Services: each offer in detail, in ladder order. */
 export const SERVICE_OFFERS: readonly {
@@ -123,5 +126,22 @@ export const ABOUT_PRINCIPLES: readonly { name: string; desc: string }[] = [
 
 /** A linked passage as Markdown, each link made absolute with `abs` (absHref: it keeps a fragment). */
 export function linkedMarkdown(text: Linked, abs: (path: string) => string): string {
-  return typeof text === 'string' ? text : text.map((part) => (typeof part === 'string' ? part : `[${part.text}](${abs(part.href)})`)).join('');
+  return typeof text === 'string'
+    ? text
+    : text.map((part) => (typeof part === 'string' ? part : 'em' in part ? `*${part.em}*` : `[${part.text}](${abs(part.href)})`)).join('');
 }
+
+/** Services: the headings and prose the page and its twin share (the offers and FAQs are above). */
+export const SERVICES_WORDS = {
+  eyebrow: 'Services & pricing',
+  title: 'Four ways in. All of them start with a price you can actually see.',
+  intro: 'We publish our starting prices so you can check whether we fit your budget before booking a call. Here is what we do, who each service is for, and what it costs to start.',
+  priceNote: ['Every price below is a ', { em: 'from' }, ' price for real work. Where your project is larger, we tell you the full price upfront before we start.'] as readonly Inline[],
+  rungsTitle: 'Think of these as rungs.',
+  rungsBody: 'Most clients start with an Audit, move to a Sprint or a Build, and keep us on as their AI Ops Partner. You can start at any rung.',
+  included: "What's included",
+  faqEyebrow: 'Straight answers',
+  faqTitle: 'The questions everyone asks.',
+  closeTitle: 'Start where it makes sense for you.',
+  closeBody: 'Not sure which service fits? Start with an Audit to get a costed plan, and we deduct the audit fee in full if you go ahead with a project.',
+} as const;
