@@ -1,5 +1,16 @@
 # Release notes
 
+## v2026.11.29.3 — 29 November 2026
+
+The latest release makes field notes easier to read and gives their authors consistent credit across the site and its feeds.
+
+### Improvements
+
+- Field note pages now end with the note itself, with related notes shown as three cards per row on laptop screens.
+- Field note bylines now appear consistently on their pages, in machine-readable details, and in feeds.
+- Service details now show starting prices as minimum prices.
+
+
 ## v2026.11.29.2 — 29 November 2026
 
 Automancer’s search listings are now submitted for refresh when a page title, description or structured details change, so search engines can pick up those updates.
