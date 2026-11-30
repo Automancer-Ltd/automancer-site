@@ -1,5 +1,15 @@
 # Release notes
 
+## v2026.11.30.4 — 30 November 2026
+
+The main pages now make it easier to find related stories, and pages load sooner on phones.
+
+### Improvements
+
+- Case studies link to the field notes that mention them, and the services page links to notes about its offers. Those links also appear in the published data and search listings.
+- Pages load sooner on phones, with fewer unnecessary downloads. On a slow connection, the load event comes 45–170 ms sooner.
+
+
 ## v2026.11.30.2 — 30 November 2026
 
 Sending an enquiry is clearer when the email address is missing its ending: the form marks the field that needs attention before sending.
