@@ -133,11 +133,53 @@ describe('speculation rules', () => {
   });
 
   it('do something: the nav pages and /contact/ are prerendered', () => {
-    const rules = rulesOf('/');
+    const rules = rulesOf('/releases/');
     const at = (path: string, kind: keyof Rules) => (rules[kind] ?? []).some((r) => holds(r.where, `${SITE_URL}${path}`));
     for (const path of ['/', '/services/', '/work/', '/field-notes/', '/about/']) expect(at(path, 'prerender'), path).toBe(true);
     expect(at('/contact/', 'prefetch')).toBe(true);
     expect(at('/contact/', 'prerender')).toBe(true);
+    expect(at('/contact/?service=automation-opportunity-audit', 'prefetch')).toBe(true);
     expect(at('/llms.txt', 'prefetch') || at('/llms.txt', 'prerender')).toBe(false);
+  });
+
+  // On a phone Chrome prefetches every eligible link on screen as the page arrives, beside its
+  // fonts (t29883). A link to the page already open is never worth a download, in either rule.
+  it('never speculate the page already open', () => {
+    const wrong: string[] = [];
+    for (const page of pages) {
+      const rules = rulesOf(page.route);
+      for (const href of [page.route, `${page.route}#top`]) {
+        for (const kind of ['prerender', 'prefetch'] as const) {
+          if ((rules[kind] ?? []).some((r) => holds(r.where, new URL(href, SITE_URL).href))) wrong.push(`${page.route}: ${kind} ${href}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  // The header logo is on every first screen, so an on-sight prefetch fetched the home page on
+  // every phone page view (t29883). Like prefetch.ts on touch screens, only intent warms it: the
+  // moderate prerender (a 200 ms hover) still matches it. Chrome decides per address, so the
+  // eager rule must leave out every link to home, which the selector does only while each is
+  // written href="/".
+  it('the home page is warmed by a hover, never on sight', () => {
+    const excluded = (p: Predicate): boolean =>
+      Boolean(p.and?.some(excluded) || [p.not?.selector_matches ?? []].flat().some((s) => s.split(',').map((x) => x.trim()).includes('a[href="/"]')));
+    const home = `${SITE_URL}/`;
+    const wrong: string[] = [];
+    for (const page of pages) {
+      const rules = rulesOf(page.route);
+      for (const rule of rules.prefetch ?? []) {
+        if (rule.eagerness !== 'conservative' && rule.eagerness !== 'moderate' && !excluded(rule.where)) wrong.push(`${page.route}: ${JSON.stringify(rule)}`);
+      }
+      for (const a of page.doc.querySelectorAll('a[href]')) {
+        const href = a.getAttribute('href') ?? '';
+        const url = new URL(href, SITE_URL + page.route);
+        if (url.origin + url.pathname + url.search === home && href !== '/' && !href.startsWith('#')) wrong.push(`${page.route}: links home as ${href}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    const rules = rulesOf('/services/');
+    expect((rules.prerender ?? []).some((r) => r.eagerness === 'moderate' && holds(r.where, home) && !excluded(r.where))).toBe(true);
   });
 });

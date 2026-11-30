@@ -70,31 +70,25 @@ const breadcrumb = breadcrumbNode(Astro.url.pathname, title);
 // another site. Files (.md, .json, .txt, .xml, images) are never speculated.
 // Browsers without support ignore it; src/scripts/prefetch.ts then fetches
 // eligible links on mouse hover or after they stay on a touch screen (t23288, t24026).
+//
+// On a phone, Chrome reads `eager` as "every link on screen for 50 ms", so
+// each view used to fetch the home page through the header logo and, on home
+// and /contact/, the page itself, alongside the first page's fonts (t29883).
+// Neither is speculated now: the page's own address (`<path>?`, any fragment)
+// never, and home only through the `moderate` prerender, which a mouse reaches
+// after a 200 ms hover. Chrome decides per address, not per link: one eligible
+// link to / anywhere (the footer's) let the logo on screen fetch it, so every
+// link to home is left out. prefetch.ts leaves the logo out on touch too.
+const here = pagePath(Astro.url.pathname).replace(/[\\:*?(){}+]/g, '\\$&');
+const SPECULATED = [
+  { href_matches: '/*' },
+  { not: { href_matches: '/*.*' } },
+  { not: { href_matches: `${here}?` } },
+  { not: { selector_matches: '[download], [target=_blank], [rel~=nofollow]' } },
+];
 const SPECULATION_RULES = {
-  prerender: [
-    {
-      where: {
-        and: [
-          { href_matches: '/*' },
-          { not: { href_matches: '/*.*' } },
-          { not: { selector_matches: '[download], [target=_blank], [rel~=nofollow]' } },
-        ],
-      },
-      eagerness: 'moderate',
-    },
-  ],
-  prefetch: [
-    {
-      where: {
-        and: [
-          { href_matches: '/*' },
-          { not: { href_matches: '/*.*' } },
-          { not: { selector_matches: '[download], [target=_blank], [rel~=nofollow]' } },
-        ],
-      },
-      eagerness: 'eager',
-    },
-  ],
+  prerender: [{ where: { and: SPECULATED }, eagerness: 'moderate' }],
+  prefetch: [{ where: { and: [...SPECULATED, { not: { selector_matches: 'a[href="/"]' } }] }, eagerness: 'eager' }],
 };
 ---
 
