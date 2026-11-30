@@ -43,8 +43,12 @@ export const ENDPOINT = 'https://api.indexnow.org/indexnow';
 const MAX_URLS = 10_000;
 const TIMEOUT_MS = 20_000;
 
-/** The page URLs a built sitemap lists, in its order. */
+/**
+ * The page URLs a built sitemap lists, in its order.
+ * @param {string} dist
+ */
 export function sitemapUrls(dist) {
+  /** @type {string[]} */
   const urls = [];
   for (const name of fs.readdirSync(dist).filter((n) => /^sitemap-\d+\.xml$/.test(n)).sort()) {
     const xml = fs.readFileSync(path.join(dist, name), 'utf8');
@@ -53,8 +57,12 @@ export function sitemapUrls(dist) {
   return urls;
 }
 
-/** url -> contentSha256 from a page index body ({ pages: [...] }). */
+/**
+ * url -> contentSha256 from a page index body ({ pages: [...] }).
+ * @param {{ pages?: Array<{ url?: unknown, contentSha256?: unknown } | null> } | null | undefined} index
+ */
 export function wordHashes(index) {
+  /** @type {Map<string, string>} */
   const out = new Map();
   for (const page of index?.pages ?? []) {
     if (typeof page?.url === 'string' && typeof page?.contentSha256 === 'string') out.set(page.url, page.contentSha256);
@@ -67,17 +75,24 @@ export function wordHashes(index) {
 // announced them by hand; t28281 added breadcrumbs to 32 pages' structured data unannounced.
 const LISTING = /<title>[\s\S]*?<\/title>|<meta name="(?:description|robots)"[^>]*>|<link rel="canonical"[^>]*>|<script type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/g;
 
-/** A page's search listing: its <title>, meta description and robots, canonical link and JSON-LD, from its <head>. */
+/**
+ * A page's search listing: its <title>, meta description and robots, canonical link and JSON-LD, from its <head>.
+ * @param {string} html
+ */
 export function searchListing(html) {
   const end = html.indexOf('</head>');
   return (html.slice(0, end < 0 ? undefined : end).match(LISTING) ?? []).join('\n');
 }
+
+/** @typedef {{ words: string, listing: string | undefined }} PageState */
 
 /**
  * The URLs a release announces, each with why. `sitemap` is the build's page URLs; `built` and
  * `served` are its and production's url -> { words, listing } (served null when production could
  * not be read; a served listing is undefined when that page could not be read, and the page is
  * announced). `keyServed` is whether production already serves the key. Pure.
+ * @param {{ sitemap: string[], built: Map<string, PageState>, served: Map<string, PageState> | null, keyServed: boolean }} input
+ * @returns {{ reason: string, urls: string[], why: string[] }}
  */
 export function plan({ sitemap, built, served, keyServed }) {
   if (!served || !keyServed) {
@@ -85,8 +100,11 @@ export function plan({ sitemap, built, served, keyServed }) {
     return { reason, urls: [...sitemap], why: sitemap.map(() => reason) };
   }
   const listed = new Set(sitemap);
+  /** @type {string[]} */
   const urls = [];
+  /** @type {string[]} */
   const why = [];
+  /** @param {string} url @param {string} what */
   const add = (url, what) => (urls.push(url), why.push(what));
   for (const url of sitemap) {
     const page = built.get(url);
@@ -104,15 +122,29 @@ export function plan({ sitemap, built, served, keyServed }) {
   return { reason: 'pages whose words or search listing changed, were added or were removed', urls, why };
 }
 
+/**
+ * @param {string} url
+ * @param {typeof fetch} fetchImpl
+ * @param {Record<string, string>} [headers]
+ */
 async function get(url, fetchImpl, headers = {}) {
   const res = await fetchImpl(url, { headers, cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
   return { status: res.status, body: await res.text() };
 }
 
-/** The built page file a sitemap URL is served from. */
+/**
+ * The built page file a sitemap URL is served from.
+ * @param {string} dist
+ * @param {string} url
+ */
 const pageFile = (dist, url) => path.join(dist, decodeURIComponent(new URL(url).pathname), 'index.html');
 
-/** The search listing `from` serves for a page URL, or undefined when it cannot be read. */
+/**
+ * The search listing `from` serves for a page URL, or undefined when it cannot be read.
+ * @param {string} from
+ * @param {string} url
+ * @param {typeof fetch} fetchImpl
+ */
 async function servedListing(from, url, fetchImpl) {
   try {
     const { status, body } = await get(`${from}${new URL(url).pathname}`, fetchImpl, { accept: 'text/html' });
@@ -122,7 +154,11 @@ async function servedListing(from, url, fetchImpl) {
   }
 }
 
-/** Whether `from` serves the key file holding exactly the key. */
+/**
+ * Whether `from` serves the key file holding exactly the key.
+ * @param {string} from
+ * @param {typeof fetch} [fetchImpl]
+ */
 export async function keyServedAt(from, fetchImpl = fetch) {
   try {
     const { status, body } = await get(`${from}${KEY_PATH}?for=indexnow`, fetchImpl);
@@ -132,7 +168,10 @@ export async function keyServedAt(from, fetchImpl = fetch) {
   }
 }
 
-/** --plan: the URLs this build's release changes, compared with what `from` serves now. */
+/**
+ * --plan: the URLs this build's release changes, compared with what `from` serves now.
+ * @param {{ dist: string, from?: string, fetchImpl?: typeof fetch, log?: (line: string) => void }} options
+ */
 export async function planRelease({ dist, from = SITE, fetchImpl = fetch, log = console.log }) {
   const index = JSON.parse(fs.readFileSync(path.join(dist, 'api', 'pages.json'), 'utf8'));
   if (fs.readFileSync(path.join(dist, KEY_PATH.slice(1)), 'utf8').trim() !== INDEXNOW_KEY) {
@@ -150,6 +189,7 @@ export async function planRelease({ dist, from = SITE, fetchImpl = fetch, log = 
   }
   const keyServed = served ? await keyServedAt(from, fetchImpl) : false;
   const sitemap = sitemapUrls(dist);
+  /** @type {Map<string, PageState>} */
   const built = new Map();
   for (const [url, words] of wordHashes(index)) {
     const file = pageFile(dist, url);
@@ -159,7 +199,7 @@ export async function planRelease({ dist, from = SITE, fetchImpl = fetch, log = 
   if (served) {
     // Only sitemap pages production lists are read: the others are new, or removed.
     const read = keyServed ? sitemap.filter((url) => served.has(url)) : [];
-    const listings = new Map(await Promise.all(read.map(async (url) => [url, await servedListing(from, url, fetchImpl)])));
+    const listings = new Map(await Promise.all(read.map(async (url) => /** @type {[string, string | undefined]} */ ([url, await servedListing(from, url, fetchImpl)]))));
     servedPages = new Map([...served].map(([url, words]) => [url, { words, listing: listings.get(url) }]));
   }
   const result = plan({ sitemap, built, served: servedPages, keyServed });
@@ -171,6 +211,8 @@ export async function planRelease({ dist, from = SITE, fetchImpl = fetch, log = 
 /**
  * --submit: post `urls` once `from` serves the key. Returns { ok, status, message }; ok is false
  * only for a refusal that is this site's fault.
+ * @param {{ urls: string[], from?: string, endpoint?: string, fetchImpl?: typeof fetch, dryRun?: boolean }} options
+ * @returns {Promise<{ ok: boolean, status: number | null, message: string, warn?: boolean }>}
  */
 export async function submit({ urls, from = SITE, endpoint = ENDPOINT, fetchImpl = fetch, dryRun = false }) {
   if (urls.length === 0) return { ok: true, status: null, message: 'nothing to announce: no page changed' };
@@ -202,16 +244,27 @@ export async function submit({ urls, from = SITE, endpoint = ENDPOINT, fetchImpl
   return { ok: false, status: res.status, message: `${endpoint} refused the request with ${res.status} ${detail}` };
 }
 
+/** @param {string} name */
 function arg(name) {
   const hit = process.argv.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
   if (!hit) return undefined;
   return hit.includes('=') ? hit.slice(hit.indexOf('=') + 1) : true;
 }
 
+/**
+ * The value of `--name=value`, or undefined when the flag is absent or has no value.
+ * @param {string} name
+ */
+function argValue(name) {
+  const value = arg(name);
+  if (value === true) throw new Error(`--${name} needs a value: --${name}=<value>`);
+  return value;
+}
+
 async function main() {
-  const from = (arg('from') || SITE).replace(/\/$/, '');
+  const from = (argValue('from') || SITE).replace(/\/$/, '');
   if (arg('plan')) {
-    const { urls } = await planRelease({ dist: arg('dist') || 'dist', from });
+    const { urls } = await planRelease({ dist: argValue('dist') || 'dist', from });
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `urls=${JSON.stringify(urls)}\n`);
     return 0;
   }

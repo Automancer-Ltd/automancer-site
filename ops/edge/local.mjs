@@ -43,6 +43,7 @@ const PAGES = atPages('/').href.replace(/\/$/, '');
 const PAGES_PATH = new URL(PAGES).pathname;
 
 // GitHub Pages' Content-Type for each file the build emits (read from the Pages copy).
+/** @type {Record<string, string>} */
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8',
@@ -62,7 +63,12 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 
-/** A single byte range, as Pages serves it. Multiple or malformed ranges get the full file. */
+/**
+ * A single byte range, as Pages serves it. Multiple or malformed ranges get the full file.
+ * @param {Request} request
+ * @param {Record<string, string>} headers
+ * @param {number} size
+ */
 function byteRange(request, headers, size) {
   const validator = request.headers.get('If-Range');
   if (validator !== null && validator !== headers.ETag && validator !== headers['Last-Modified']) return null;
@@ -76,7 +82,11 @@ function byteRange(request, headers, size) {
   return { start, end };
 }
 
-/** A stand-in for GitHub Pages serving `dist`: answers Requests to the Pages project address. */
+/**
+ * A stand-in for GitHub Pages serving `dist`: answers Requests to the Pages project address.
+ * @param {string} dist
+ * @returns {(request: Request) => Promise<Response>}
+ */
 export function pagesFromDist(dist) {
   const root = path.resolve(dist);
   return async (request) => {
@@ -89,10 +99,10 @@ export function pagesFromDist(dist) {
       // A malformed escape has no file behind it. Serve the same missing-page body.
     }
     const always = { 'Access-Control-Allow-Origin': '*', Vary: 'Accept-Encoding' };
-    let file = rel && path.join(root, rel);
+    let file = rel ? path.join(root, rel) : '';
     let found = file && (file === root || file.startsWith(root + path.sep)) ? await stat(file).catch(() => null) : null;
     if (found?.isDirectory()) {
-      if (!rel.endsWith('/')) {
+      if (!rel?.endsWith('/')) {
         return new Response(null, {
           status: 301,
           headers: { ...always, 'Cache-Control': 'max-age=600', 'Content-Type': 'text/html', Location: `${PAGES}${encoded}/${url.search}` },
@@ -107,6 +117,7 @@ export function pagesFromDist(dist) {
       return new Response(body, { status: 404, headers: { ...always, 'Content-Type': TYPES['.html'] } });
     }
     const etag = `"${Math.floor(found.mtimeMs / 1000).toString(16)}-${found.size.toString(16)}"`;
+    /** @type {Record<string, string>} */
     const headers = {
       ...always,
       'Accept-Ranges': 'bytes',
@@ -118,14 +129,14 @@ export function pagesFromDist(dist) {
     if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers });
     if (head) return new Response(null, { status: 200, headers });
     const range = request.method === 'GET' && byteRange(request, headers, found.size);
-    if (!range) return new Response(await readFile(file), { status: 200, headers });
+    if (!range) return new Response(new Uint8Array(await readFile(file)), { status: 200, headers });
     const { start, end } = range;
     if (start >= end) {
       headers['Content-Range'] = `bytes */${found.size}`;
       return new Response(null, { status: 416, headers });
     }
     headers['Content-Range'] = `bytes ${start}-${end - 1}/${found.size}`;
-    return new Response((await readFile(file)).subarray(start, end), { status: 206, headers });
+    return new Response(new Uint8Array((await readFile(file)).subarray(start, end)), { status: 206, headers });
   };
 }
 
@@ -154,34 +165,47 @@ const EDGE_ENV = {
   EDGE_SOURCE: `sha256:${createHash('sha256').update(readFileSync(new URL('./worker.js', import.meta.url))).digest('hex')}`,
 };
 
-/** The site as automancer.uk serves it, from `dist`: give it Requests to https://automancer.uk. */
+/**
+ * The site as automancer.uk serves it, from `dist`: give it Requests to https://automancer.uk.
+ * @param {string} dist
+ * @returns {(request: Request) => Promise<Response>}
+ */
 export function siteFromDist(dist) {
   installFetch();
   const pages = pagesFromDist(dist);
   return (request) => servingFrom.run(pages, () => worker.fetch(request, EDGE_ENV));
 }
 
-/** A copy of `response`'s headers with Location moved from automancer.uk to `local`. */
+/**
+ * A copy of `response`'s headers with Location moved from automancer.uk to `local`.
+ * @param {Response} response
+ * @param {string} local
+ */
 function localHeaders(response, local) {
   const headers = Object.fromEntries(response.headers);
   if (headers.location?.startsWith(`${ORIGIN}/`)) headers.location = local + headers.location.slice(ORIGIN.length);
   return headers;
 }
 
+/** @param {number} ms */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Serve `dist` through the Worker on a local port (0 takes a free one). `delay` holds each HTML page back. */
+/**
+ * Serve `dist` through the Worker on a local port (0 takes a free one). `delay` holds each HTML page back.
+ * @param {{ dist?: string, port?: number, host?: string, delay?: number, onRequest?: (req: import('node:http').IncomingMessage) => void }} [options]
+ */
 export async function serveSite({ dist = 'dist', port = 0, host = '127.0.0.1', delay = 0, onRequest } = {}) {
   const site = siteFromDist(dist);
   const server = createServer(async (req, res) => {
     try {
       onRequest?.(req);
+      /** @type {Buffer[]} */
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       const headers = Object.entries(req.headers).filter(([name]) => !['host', 'connection'].includes(name));
       const response = await site(new Request(ORIGIN + req.url, {
         method: req.method,
-        headers: headers.map(([name, value]) => [name, Array.isArray(value) ? value.join(', ') : value]),
+        headers: headers.map(([name, value]) => /** @type {[string, string]} */ ([name, Array.isArray(value) ? value.join(', ') : String(value)])),
         body: chunks.length ? Buffer.concat(chunks) : undefined,
       }));
       if (delay && (response.headers.get('Content-Type') ?? '').startsWith('text/html')) await sleep(delay);
@@ -189,18 +213,22 @@ export async function serveSite({ dist = 'dist', port = 0, host = '127.0.0.1', d
       res.end(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
       res.writeHead(500, { 'Content-Type': 'text/plain' });
-      res.end(String(error?.stack ?? error));
+      res.end(String((error instanceof Error ? error.stack : undefined) ?? error));
     }
   });
-  await new Promise((resolve, reject) => {
+  await /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, resolve);
-  });
-  const url = `http://${host}:${server.address().port}`;
+  }));
+  const url = `http://${host}:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
   return { url, server, close: () => new Promise((r) => server.close(r)) };
 }
 
-/** Answer https://automancer.uk/** in a Playwright browser context from `dist`, through the Worker, uncompressed. */
+/**
+ * Answer https://automancer.uk/** in a Playwright browser context from `dist`, through the Worker, uncompressed.
+ * @param {import('@playwright/test').BrowserContext} context
+ * @param {string} dist
+ */
 export async function routeSite(context, dist) {
   const site = siteFromDist(dist);
   await context.route(`${ORIGIN}/**`, async (route) => {
@@ -210,10 +238,11 @@ export async function routeSite(context, dist) {
     const headers = Object.entries(await request.allHeaders()).filter(
       ([name]) => !name.startsWith(':') && !['accept-encoding', 'available-dictionary', 'dictionary-id'].includes(name)
     );
+    const posted = request.postDataBuffer();
     const response = await site(new Request(request.url(), {
       method: request.method(),
       headers,
-      body: request.postDataBuffer() ?? undefined,
+      body: posted ? new Uint8Array(posted) : undefined,
     }));
     await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) });
   });
@@ -221,6 +250,12 @@ export async function routeSite(context, dist) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2);
+  /**
+   * @template {string | number} F
+   * @param {string} name
+   * @param {F} fallback
+   * @returns {string | F}
+   */
   const flag = (name, fallback) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
   const dist = path.resolve(args.find((a) => !a.startsWith('--')) ?? 'dist');
   const { url, close } = await serveSite({ dist, port: Number(flag('port', 0)), host: flag('host', '127.0.0.1'), delay: Number(flag('delay', 0)) });

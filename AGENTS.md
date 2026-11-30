@@ -34,6 +34,12 @@ both. Tests and the journey build alike, with monitoring on as production ships 
 exact `dist/` it publishes, and `SKIP_BUILD=1 pnpm run journey` serves the `dist/` already there,
 as CI does straight after `verify`, so the journey reads the audited bytes.
 
+Lint and tsrs read `ops/` as well as `src/` and `tests/` (t29853): the edge Worker and every
+`.mjs` script stay JavaScript, typed with JSDoc (`checkJs` in `tsconfig.json`), so `worker.js` is
+still uploaded byte for byte as committed. What the Workers runtime adds to the DOM types (its
+bindings `Env`, `ctx`, `cf` options, `encodeBody`, `caches.default`) is typed once at the top of
+`ops/edge/worker.js`; a new binding or runtime option goes there, never behind a cast.
+
 - **The visitor journey** (`tests/journey/`, Playwright): nav, published prices, the contact form's
   validation, send, refusal and outage paths, the edge Worker's headers, painted screenshots, and no
   word cut off on any sitemap page at 320px or 200% text (`reflow.spec.ts`). CI runs it on the built

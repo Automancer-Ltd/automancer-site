@@ -31,7 +31,16 @@ import path from 'node:path';
 import { TEST_SENTRY_DSN } from '../tests/support/build-env.ts';
 import { ORIGIN, routeSite } from './edge/local.mjs';
 
+/** @typedef {import('@playwright/test').BrowserContext} BrowserContext */
+/** What the capture's init script stores in the page: the policy violations it saw. */
+/** @typedef {Window & typeof globalThis & { __refused: string[] }} RefusalWindow */
+
 const args = process.argv.slice(2);
+/**
+ * @param {string} name
+ * @param {string | number | boolean | null} fallback
+ * @returns {string | number | boolean | null}
+ */
 const flag = (name, fallback) => {
   const hit = args.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
   if (!hit) return fallback;
@@ -40,21 +49,24 @@ const flag = (name, fallback) => {
 const baseRef = args.find((a) => !a.startsWith('--')) ?? 'origin/main';
 const engines = String(flag('engines', 'chromium')).split(',');
 const widths = String(flag('widths', '390,1280')).split(',').map(Number);
-const onlyPaths = flag('paths', null)?.split(',');
+// A flag given without a value is `true`; these three are values, so a bare one fails as it did.
+const onlyPaths = /** @type {string | null} */ (flag('paths', null))?.split(',');
 const out = path.resolve(String(flag('out', 'test-results/compare')));
-const motion = flag('motion', 'no-preference');
+const motion = /** @type {'reduce' | 'no-preference'} */ (flag('motion', 'no-preference'));
 // Channel steps a pixel may move and still count as the same: equal builds differ by one step
 // at a few antialiased corners.
 const tolerance = Number(flag('tolerance', 2));
-const headRef = flag('head', null);
+const headRef = /** @type {string | null} */ (flag('head', null));
 const CONCURRENCY = 4;
 const ROOT = path.resolve(import.meta.dirname, '..');
 const env = { ...process.env, PUBLIC_AUT_SENTRY_WEB_DSN: process.env.PUBLIC_AUT_SENTRY_WEB_DSN ?? TEST_SENTRY_DSN };
+/** @param {string} cmd @param {string[]} argv @param {string} cwd */
 const run = (cmd, argv, cwd) => execFileSync(cmd, argv, { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim();
 
 // ── The two builds ──
 /** Build a commit from `git archive` (never a checkout: this working copy and its index stay
- *  untouched), cached by commit under $COMPARE_DIR. Returns its dist/. */
+ *  untouched), cached by commit under $COMPARE_DIR. Returns its dist/.
+ *  @param {string} ref */
 function buildCommit(ref) {
   const sha = run('git', ['rev-parse', '--verify', `${ref}^{commit}`], ROOT);
   const dir = path.join(process.env.COMPARE_DIR ?? path.join(os.tmpdir(), 'automancer-site-compare'), sha);
@@ -79,6 +91,7 @@ else if (!flag('no-build', false)) {
 }
 const builds = { base: base.dist, head: headDist };
 
+/** @param {string} dist */
 const sitemap = (dist) => {
   const file = path.join(dist, 'sitemap-0.xml');
   return [...fs.readFileSync(file, 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
@@ -89,6 +102,7 @@ const paths = onlyPaths ?? [...new Set([...sitemap(builds.base), ...sitemap(buil
 // Through the edge Worker, as production serves it (ops/edge/local.mjs), at https://automancer.uk.
 const TURNSTILE_STUB = 'window.turnstile={getResponse:()=>"compare-token",reset(){},render(){}};';
 
+/** @param {BrowserContext} context @param {string} dist */
 async function serve(context, dist) {
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url());
@@ -100,15 +114,17 @@ async function serve(context, dist) {
 
 /** Every element's box in document coordinates, keyed by its tag:nth-of-type path. */
 function boxes() {
+  /** @param {Element} el */
   const key = (el) => {
     const parts = [];
-    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+    for (let e = /** @type {Element | null} */ (el); e && e !== document.documentElement; e = e.parentElement) {
       let n = 1;
       for (let s = e.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === e.tagName) n++;
       parts.unshift(`${e.tagName.toLowerCase()}:${n}`);
     }
     return parts.join('>');
   };
+  /** @type {Record<string, number[]>} */
   const all = {};
   for (const el of document.body.querySelectorAll('*')) {
     const r = el.getBoundingClientRect();
@@ -118,18 +134,26 @@ function boxes() {
   return all;
 }
 
-/** Open a page as a reader would, settle it and capture its screenshot, boxes and errors. */
+/**
+ * Open a page as a reader would, settle it and capture its screenshot, boxes and errors.
+ * @param {BrowserContext} context
+ * @param {string} route
+ */
 async function capture(context, route) {
   const page = await context.newPage();
+  /** @type {string[]} */
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message ?? e)));
   await page.addInitScript(() => {
-    window.__refused = [];
-    document.addEventListener('securitypolicyviolation', (e) => window.__refused.push(`${e.violatedDirective} ${e.blockedURI}`));
+    const refusals = /** @type {RefusalWindow} */ (window);
+    refusals.__refused = [];
+    document.addEventListener('securitypolicyviolation', (e) => refusals.__refused.push(`${e.violatedDirective} ${e.blockedURI}`));
   });
   const response = await page.goto(ORIGIN + route, { waitUntil: 'load' });
   // A still pointer in the middle of the screen: the hero glows' cursor parallax (src/scripts/main.ts) rests at zero.
-  const { width, height } = page.viewportSize();
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error(`${route}: the page has no viewport`);
+  const { width, height } = viewport;
   await page.mouse.move(width / 2, height / 2);
   await page.evaluate(async () => {
     for (let y = 0; y < document.body.scrollHeight; y += innerHeight / 2) {
@@ -165,7 +189,7 @@ async function capture(context, route) {
   const clip = context.browser()?.browserType().name() === 'firefox' && size.height > 32767 ? { x: 0, y: 0, width: size.width, height: 32767 } : undefined;
   if (clip) console.error(`${route}: firefox compares pixels to 32767 of ${size.height} px`);
   const png = await page.screenshot({ fullPage: true, clip, animations: 'disabled', caret: 'hide' });
-  const result = { status: response?.status(), png, boxes: layout, errors, refused: await page.evaluate(() => window.__refused) };
+  const result = { status: response?.status(), png, boxes: layout, errors, refused: await page.evaluate(() => /** @type {RefusalWindow} */ (window).__refused) };
   await page.close();
   return result;
 }
@@ -173,8 +197,14 @@ async function capture(context, route) {
 // ── Pixel comparison, done in a canvas so the repository needs no image library ──
 const differ = await chromium.launch();
 const diffPage = await differ.newPage();
+/**
+ * @param {Buffer} a
+ * @param {Buffer} b
+ * @returns {Promise<{ changed: number, total: number, rows?: number[], sizes?: number[][], png?: string }>}
+ */
 async function pixelDiff(a, b) {
   return diffPage.evaluate(async ([a64, b64, tolerance]) => {
+    /** @param {string} b64 @returns {Promise<HTMLImageElement>} */
     const load = (b64) => new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
@@ -183,9 +213,16 @@ async function pixelDiff(a, b) {
     });
     const [a, b] = await Promise.all([load(a64), load(b64)]);
     const w = Math.max(a.width, b.width), h = Math.max(a.height, b.height);
+    /** @param {OffscreenCanvas} c */
+    const context2d = (c) => {
+      const g = c.getContext('2d');
+      if (!g) throw new Error('no 2d canvas context');
+      return g;
+    };
+    /** @param {HTMLImageElement} img */
     const pixels = (img) => {
       const c = new OffscreenCanvas(w, h);
-      const g = c.getContext('2d');
+      const g = context2d(c);
       g.drawImage(img, 0, 0);
       return g.getImageData(0, 0, w, h).data;
     };
@@ -210,27 +247,30 @@ async function pixelDiff(a, b) {
     }
     if (!changed) return { changed, total: w * h };
     const c = new OffscreenCanvas(w, h);
-    c.getContext('2d').putImageData(out, 0, 0);
+    context2d(c).putImageData(out, 0, 0);
     const blob = await c.convertToBlob({ type: 'image/png' });
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     return { changed, total: w * h, rows: [top, bottom], sizes: [[a.width, a.height], [b.width, b.height]], png: btoa(bin) };
-  }, [a.toString('base64'), b.toString('base64'), tolerance]);
+  }, /** @type {[string, string, number]} */ ([a.toString('base64'), b.toString('base64'), tolerance]));
 }
 
 /** The elements whose box differs, in document order, innermost first: an element that moved
- *  while none of its children did is nearer the cause than <main> growing around it. */
+ *  while none of its children did is nearer the cause than <main> growing around it.
+ *  @param {Record<string, number[]>} a @param {Record<string, number[]>} b */
 function moved(a, b) {
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])]
     .filter((k) => !a[k] || !b[k] || a[k].some((v, i) => Math.abs(v - b[k][i]) > 0.5));
+  /** @param {string} k */
   const inner = (k) => !keys.some((o) => o.startsWith(`${k}>`));
   return [...keys.filter(inner), ...keys.filter((k) => !inner(k))]
-    .map((k) => (!a[k] || !b[k] ? `${k} ${a[k] ? 'gone' : 'new'}` : `${k} [${a[k]}] -> [${b[k]}]`));
+    .map((k) => (!a[k] || !b[k] ? `${k} ${a[k] ? 'gone' : 'new'}` : `${k} [${a[k].join()}] -> [${b[k].join()}]`));
 }
 
 // ── Run ──
 fs.rmSync(out, { recursive: true, force: true });
+/** @type {Record<string, import('@playwright/test').BrowserType>} */
 const launchers = { chromium, webkit, firefox };
 const report = [];
 let differing = 0;
@@ -243,12 +283,14 @@ for (const engine of engines) {
       reducedMotion: motion,
       ...(phone && engine !== 'firefox' ? { isMobile: true, hasTouch: true } : {}),
     };
+    /** @type {Record<string, BrowserContext>} */
     const contexts = {};
     for (const [name, dist] of Object.entries(builds)) {
       contexts[name] = await browser.newContext(options);
       await serve(contexts[name], dist);
     }
     const dir = path.join(out, `${engine}-${width}`);
+    /** @param {string} route */
     const compareOne = async (route) => {
       const [base, head] = await Promise.all([capture(contexts.base, route), capture(contexts.head, route)]);
       const diff = await pixelDiff(base.png, head.png);

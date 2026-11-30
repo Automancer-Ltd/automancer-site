@@ -22,11 +22,16 @@ const origin = base.replace(/\/$/, '');
 const sitemap = await (await fetch(`${origin}/sitemap-0.xml`)).text();
 const paths = [...sitemap.matchAll(/<loc>https:\/\/automancer\.uk([^<]*)<\/loc>/g)].map((m) => m[1]);
 
+/**
+ * @param {(number | null | undefined)[]} xs
+ * @param {number} q
+ */
 const at = (xs, q) => {
   const s = xs.filter((x) => x != null).sort((a, b) => a - b);
   return s.length ? Math.round(s[Math.min(s.length - 1, Math.floor(q * s.length))]) : null;
 };
 const browser = await chromium.launch();
+/** @type {{ path: string, status: number | undefined, edge: string | null, wait: number, fcp: number | null | undefined }[]} */
 const results = [];
 for (const path of paths) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
@@ -40,8 +45,8 @@ for (const path of paths) {
   }
   const response = await page.goto(`${origin}${path}`, { waitUntil: 'load' });
   const timing = await page.evaluate(async () => {
-    const nav = performance.getEntriesByType('navigation')[0];
-    const fcp = await new Promise((resolve) => {
+    const nav = /** @type {PerformanceNavigationTiming} */ (performance.getEntriesByType('navigation')[0]);
+    const fcp = await new Promise((/** @type {(v: number | null | undefined) => void} */ resolve) => {
       new PerformanceObserver((l) => resolve(l.getEntries()[0]?.startTime)).observe({ type: 'paint', buffered: true });
       setTimeout(() => resolve(null), 5000);
     });

@@ -14,9 +14,19 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const CARRIED_DIRS = ['_astro', '_dictionary'];
 const CARRIED_FILE = /^\/(?:_astro\/(?!\.{1,2}$)[\w.-]+|_dictionary\/[0-9a-f]{16}\.txt)$/;
 const SHA256 = /^[0-9a-f]{64}$/;
+/** @param {string | Uint8Array} bytes */
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+/** @param {unknown} name */
 const isCarriedFile = (name) => typeof name === 'string' && CARRIED_FILE.test(name) && !name.endsWith('.br');
 
+/**
+ * @typedef {{ path: string, retired: string | null, sha256?: string }} LedgerEntry
+ */
+
+/**
+ * @param {Buffer} bytes
+ * @returns {LedgerEntry[]}
+ */
 function readLedger(bytes) {
   const { files } = JSON.parse(bytes.toString('utf8'));
   if (!Array.isArray(files) || !files.length) throw new Error('empty or invalid asset list');
@@ -32,15 +42,17 @@ function readLedger(bytes) {
   return files;
 }
 
+/** @param {string} file */
 function readIfPresent(file) {
   try {
     return fs.readFileSync(file);
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+    if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error;
     return null;
   }
 }
 
+/** @param {string} dist */
 function builtFiles(dist) {
   return CARRIED_DIRS.flatMap((dir) => {
     const directory = path.join(dist, dir);
@@ -54,6 +66,10 @@ function builtFiles(dist) {
   });
 }
 
+/**
+ * @param {string} file
+ * @param {Buffer} bytes
+ */
 function matchingBrotli(file, bytes) {
   try {
     const copy = readIfPresent(`${file}.br`);
@@ -63,15 +79,19 @@ function matchingBrotli(file, bytes) {
   }
 }
 
-/** Keep each asset's original retirement date and never overwrite a file the new build made. */
+/**
+ * Keep each asset's original retirement date and never overwrite a file the new build made.
+ * @param {{ dist: string, previousDist?: string, now?: number, log?: (line: string) => void }} options
+ */
 export function carryForward({ dist, previousDist = '', now = Date.now(), log = console.log }) {
   const built = builtFiles(dist);
   const own = new Set(built.map((file) => file.path));
+  /** @type {LedgerEntry[]} */
   let previous = [];
   try {
     if (previousDist) previous = readLedger(fs.readFileSync(path.join(previousDist, LEDGER_PATH)));
   } catch (error) {
-    log(`carry-forward: WARNING previous archive's ledger could not be read: ${error.message}`);
+    log(`carry-forward: WARNING previous archive's ledger could not be read: ${error instanceof Error ? error.message : String(error)}`);
   }
   if (!previous.length) log('carry-forward: WARNING no verified asset list available; nothing carried');
 
@@ -116,11 +136,14 @@ export function carryForward({ dist, previousDist = '', now = Date.now(), log = 
   return { built, carried, missing };
 }
 
-/** Compare the public ledger and every listed file with the ledger in the signed release. */
+/**
+ * Compare the public ledger and every listed file with the ledger in the signed release.
+ * @param {{ from: string, manifest: Buffer, fetcher?: typeof fetch }} options
+ */
 export async function checkCarried({ from, manifest, fetcher = fetch }) {
   const files = readLedger(manifest);
   if (files.some((file) => !file.sha256)) throw new Error('signed asset ledger has missing digests');
-  const expected = [[LEDGER_PATH, sha256(manifest)], ...files.map((file) => [file.path, file.sha256])];
+  const expected = [[LEDGER_PATH, sha256(manifest)], ...files.map((file) => [file.path, /** @type {string} */ (file.sha256)])];
   const results = await Promise.all(expected.map(async ([name, digest]) => {
     try {
       const res = await fetcher(new URL(name, from), {
@@ -135,7 +158,7 @@ export async function checkCarried({ from, manifest, fetcher = fetch }) {
       if (sha256(Buffer.from(await res.arrayBuffer())) !== digest) return `${name} SHA-256 differs`;
       return null;
     } catch (error) {
-      return `${name} ${error.message}`;
+      return `${name} ${error instanceof Error ? error.message : String(error)}`;
     }
   }));
   return { files: files.length, carried: files.filter((file) => file.retired).length, failed: results.filter(Boolean) };
@@ -143,7 +166,13 @@ export async function checkCarried({ from, manifest, fetcher = fetch }) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const args = process.argv.slice(2);
-  const flag = (name, fallback) => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
+  /**
+   * @template {string | undefined} [F=undefined]
+   * @param {string} name
+   * @param {F} [fallback]
+   * @returns {string | F}
+   */
+  const flag = (name, fallback) => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? /** @type {F} */ (fallback);
   if (args.includes('--check')) {
     const manifest = flag('manifest');
     if (!manifest) throw new Error('--check requires --manifest=<ledger from the signed Pages archive>');

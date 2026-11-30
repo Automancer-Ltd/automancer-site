@@ -24,6 +24,7 @@ for (let i = 0; i < Number(roundsArg); i++) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Network.enable');
+  /** @type {string[]} */
   const sent = [];
   cdp.on('Network.requestWillBeSent', (e) => { if (e.request.url.startsWith(endpoint)) sent.push(e.request.method); });
   if (html) {

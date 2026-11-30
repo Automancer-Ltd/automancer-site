@@ -13,7 +13,7 @@
     "build": "astro build",
     "serve": "node ops/edge/local.mjs dist",
     "astro": "astro",
-    "lint": "oxlint --type-aware --deny-warnings src tests",
+    "lint": "oxlint --type-aware --deny-warnings src tests ops",
     "typecheck:ts": "test -f .astro/content.d.ts || astro sync; tsrs --noEmit",
     "typecheck": "pnpm run typecheck:ts && astro check",
     "check": "node ops/verify.mjs --quick",
