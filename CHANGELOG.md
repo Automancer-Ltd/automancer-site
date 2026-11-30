@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.11.30.5 — 30 November 2026
+
+The service comparison is easier to read when text is enlarged, and prices stay within reach as you read each offer.
+
+
 ## v2026.11.30.4 — 30 November 2026
 
 The main pages now make it easier to find related stories, and pages load sooner on phones.
