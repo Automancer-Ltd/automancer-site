@@ -21,11 +21,13 @@ import type { MarkdownHeading } from 'astro';
 interface Props {
   headings: MarkdownHeading[];
   variant: 'inline' | 'rail';
+  label?: string;
+  linkNotes?: ReadonlyMap<string, string>;
   /** What the closed list counts: its sections ("sections"), or on /releases its months. */
   unit?: string;
 }
 
-const { headings, variant, unit = 'sections' } = Astro.props;
+const { headings, variant, label = 'On this page', linkNotes, unit = 'sections' } = Astro.props;
 // Each h2 with the h3s that follow it; an h3 before the first h2 has no section to sit in.
 const sections: { head: MarkdownHeading; parts: MarkdownHeading[] }[] = [];
 for (const h of headings) {
@@ -38,7 +40,7 @@ for (const h of headings) {
   variant === 'inline' ? (
     <details class="toc toc--inline" data-toc data-page-words="skip">
       <summary>
-        <span class="toc__label">On this page</span>
+        <span class="toc__label">{label}</span>
         <span class="toc__count">{sections.length} {unit}</span>
         <span class="toc__now" aria-hidden="true" data-toc-now></span>
         <span class="toc__step" aria-hidden="true" data-toc-step></span>
@@ -46,19 +48,23 @@ for (const h of headings) {
       <ol>
         {sections.map(({ head, parts }) => (
           <li>
-            <a href={`#${head.slug}`}>{head.text}</a>
+            <a href={`#${head.slug}`}>
+              {linkNotes ? <><span data-toc-link-label>{head.text}</span> <span class="toc__link-note">{linkNotes.get(head.slug)}</span></> : head.text}
+            </a>
             {parts.length > 0 && <ol>{parts.map((p) => <li><a href={`#${p.slug}`}>{p.text}</a></li>)}</ol>}
           </li>
         ))}
       </ol>
     </details>
   ) : (
-    <nav class="toc toc--rail" aria-label="On this page" data-toc data-page-words="skip">
-      <p class="toc__label" aria-hidden="true">On this page</p>
+    <nav class="toc toc--rail" aria-label={label} data-toc data-page-words="skip">
+      <p class="toc__label" aria-hidden="true">{label}</p>
       <ol>
         {sections.map(({ head, parts }) => (
           <li>
-            <a href={`#${head.slug}`}>{head.text}</a>
+            <a href={`#${head.slug}`}>
+              {linkNotes ? <><span data-toc-link-label>{head.text}</span> <span class="toc__link-note">{linkNotes.get(head.slug)}</span></> : head.text}
+            </a>
             {parts.length > 0 && <ol>{parts.map((p) => <li><a href={`#${p.slug}`}>{p.text}</a></li>)}</ol>}
           </li>
         ))}

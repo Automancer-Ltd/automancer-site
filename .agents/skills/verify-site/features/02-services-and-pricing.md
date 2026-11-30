@@ -1,7 +1,8 @@
 # 02 Services and published prices
 
 **The journey.** A visitor compares the four offers' starting prices at the top of `/services/`,
-jumps to one, reads what is included and goes on to `/contact/`.
+jumps to one, reads what is included, and compares another offer from the same part of the page
+or goes on to `/contact/`.
 
 **Reach it.** The four prices below the homepage hero link straight to `/services/#offer-1`
 through `/services/#offer-4`. Compare all services and the header link open the full overview.
@@ -9,6 +10,8 @@ through `/services/#offer-4`. Compare all services and the header link open the 
 **Proved by:**
 
 - `visitor can compare starting prices immediately and jump to each offer`.
+- `visitor can compare offers while reading their details` covers switching from a bookmarked
+  offer, keyboard focus, and the comparison leaving the screen before the FAQ.
 - `homepage prices are one scroll away and link to the matching offer`.
 - `visitor finds the prices and reaches us through the contact form`: every published from-price
   from `src/data/business.ts` is visible on the page.

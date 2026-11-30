@@ -198,6 +198,55 @@ test('visitor can compare starting prices immediately and jump to each offer', a
   await expectNoSidewaysScroll(page);
 });
 
+test('visitor can compare offers while reading their details', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/services/#offer-3');
+  await page.evaluate(() => document.fonts.ready);
+
+  const mobile = info.project.name === 'mobile';
+  const comparison = mobile
+    ? page.locator('details').filter({ hasText: 'Compare services' })
+    : page.getByRole('navigation', { name: 'Compare services', exact: true });
+  const summary = comparison.locator('summary');
+  if (mobile) {
+    await expect(summary).toBeInViewport({ ratio: 1 });
+    await expect(summary).toContainText(services[2].name);
+    await summary.press('Enter');
+    const firstLink = comparison.getByRole('link').first();
+    await firstLink.focus();
+    await firstLink.press('Escape');
+    await expect(summary).toBeFocused();
+    await expect(firstLink).toBeHidden();
+    await summary.press('Enter');
+  }
+  for (const service of services) {
+    const link = comparison.getByRole('link', { name: new RegExp(service.name) });
+    await expect(link).toBeInViewport({ ratio: 1 });
+    await expect(link).toContainText(formatGBP(service.priceFrom));
+  }
+  await expect(comparison.locator('a[aria-current="location"]')).toContainText(services[2].name);
+  await comparison.getByRole('link', { name: new RegExp(services[0].name) }).press('Enter');
+
+  const offer = page.getByRole('region', { name: services[0].name, exact: true });
+  await expect(offer).toBeFocused();
+  if (mobile) await expect(comparison).not.toHaveAttribute('open');
+  const heading = offer.getByRole('heading', { name: services[0].name, exact: true });
+  const [navigationBox, headingBox] = await Promise.all([comparison.boundingBox(), heading.boundingBox()]);
+  expect(headingBox!.y).toBeGreaterThan(navigationBox!.y + navigationBox!.height);
+
+  await page.locator('.faq').scrollIntoViewIfNeeded();
+  await expect(comparison).not.toBeInViewport();
+
+  if (!mobile) {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));
+    await page.locator('.overview-list').getByRole('link', { name: services[2].name }).click();
+    const compactComparison = page.locator('details').filter({ hasText: 'Compare services' });
+    await expect(compactComparison.locator('summary')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('heading', { name: services[2].name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test('enlarged text keeps the headline, service names and prices inside their panels', async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const width of info.project.name === 'mobile' ? [320, 390] : [1280]) {
