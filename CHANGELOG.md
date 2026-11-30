@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.11.30.1 — 30 November 2026
+
+Business email has added protection against in-transit tampering, with monitoring for delivery security issues.
+
+
 ## v2026.11.29.3 — 29 November 2026
 
 The latest release makes field notes easier to read and gives their authors consistent credit across the site and its feeds.
