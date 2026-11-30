@@ -128,6 +128,11 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   `check_page_key_refused` fail if either half breaks. Never put a Sentry key in the repository. No response may carry `NEL`, `Report-To` or `Reporting-Endpoints`: they make the
   browser report to a server for days, outside the CSP (Cloudflare zone setting `nel` stays off;
   the Worker strips them and `ops/verify-production.sh` fails on one).
+- Mail to `automancer.uk` (enquiries from the form included) is covered by an MTA-STS policy the
+  edge Worker serves on `mta-sts.automancer.uk` (`MTA_STS_POLICY`, `mtaStsPolicy()`, t29449). The
+  `_mta-sts` TXT id is `mtaStsId()` of the served text: change the policy in the Worker first, then
+  the id; put a new MX in the policy before the MX record changes (`check_mail_tls`;
+  `docs/DEPLOYMENT.md` › Mail to automancer.uk must use TLS).
 - The edge Worker reads the site from its Pages project address (`automancer-ltd.github.io/automancer-site`),
   never from `automancer.uk`: the Pages site has no custom domain, and no name of the site may point at
   GitHub (`tests/edge-worker.test.ts`; `check_no_github_dns` and `check_www_redirect` in

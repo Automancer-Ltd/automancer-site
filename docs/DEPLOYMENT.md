@@ -635,6 +635,54 @@ The frame host can stay; to remove it, delete the route and the DNS record (Exec
 `cloudflare-full-access` `workerRoutes.workerRoutesDeleteRoute`,
 `dnsRecordsForAZone.dnsRecordsForAZoneDeleteDnsRecord`) after the revert is live.
 
+## Mail to automancer.uk must use TLS (MTA-STS, t29449)
+
+`automancer.uk` is also the business's mail domain (Google Workspace), and every enquiry from the
+contact form reaches `waseem@automancer.uk` by email: `automancer-api` sends it through Resend.
+Mail servers encrypt SMTP between them only when both offer it, and they check no certificate, so a
+network in the path could strip the offer of TLS (STARTTLS) or present its own certificate, then
+read or change the mail. Until 30 Nov 2026 the domain published nothing that told senders to insist.
+Since then it publishes an MTA-STS policy (RFC 8461) and a TLS report address (TLS-RPT, RFC 8460):
+
+| What | Where | Value |
+|---|---|---|
+| Policy | `https://mta-sts.automancer.uk/.well-known/mta-sts.txt`, answered by the edge Worker (`mtaStsPolicy()`, `MTA_STS_POLICY` in `ops/edge/worker.js`) | `mode: testing`, `max_age: 604800` (a week), `mx:` `aspmx.l.google.com`, `*.aspmx.l.google.com`, `smtp.google.com` |
+| Policy id | TXT `_mta-sts.automancer.uk` | `v=STSv1; id=<mtaStsId()>`: the first 32 hex digits of the policy's SHA-256 |
+| Report address | TXT `_smtp._tls.automancer.uk` | `v=TLSRPTv1; rua=mailto:waseem+tlsrpt@automancer.uk` |
+| Policy host | zone `automancer.uk` (`4574254c3155f93a8f02aabcf19e00af`) | proxied `AAAA mta-sts.automancer.uk 100::` and the Worker route `mta-sts.automancer.uk/*` to `automancer-site-edge`, as for `check.automancer.uk`. Universal SSL covers the name. |
+
+A sending server that honours MTA-STS (Gmail and Microsoft 365 among them) reads the policy once a
+week. In `testing` mode it delivers exactly as before and sends a daily JSON report of what it found
+to the report address, which Gmail delivers to Waseem's inbox addressed to `waseem+tlsrpt@`. In
+`enforce` mode it delivers only to an MX the policy lists, over TLS 1.2 or later with a valid
+certificate for that MX's name, and otherwise holds the mail and retries rather than send it in
+the clear. On 30 Nov 2026 all five MX hosts and `smtp.google.com` offered TLS 1.3 with a publicly
+trusted certificate naming each of them (`openssl s_client -starttls smtp -verify_hostname`).
+`smtp.google.com` is listed because Google now gives new domains that one MX, so moving to it
+cannot stop mail.
+
+`check_mail_tls` in `ops/verify-production.sh` reads the policy without following a redirect, as
+senders do, and fails unless it answers 200 as `text/plain`, its mode is `testing` or `enforce`,
+`max_age` is between a day and a year, every live MX matches an `mx:` line, exactly one
+`_mta-sts` record names the served text's id, and `_smtp._tls` has one report address. It runs on
+every deploy; `tests/edge-worker.test.ts` holds the Worker's answers.
+
+Change the policy in this order (RFC 8461 section 8.3): deploy the Worker with the new
+`MTA_STS_POLICY`, then replace the `_mta-sts` TXT with the new id (`node -e
+"import('./ops/edge/worker.js').then(async (m) => console.log(await m.mtaStsId()))"`). Until the
+id changes, senders keep the old policy, and the next deploy's `check_mail_tls` fails with the id
+it expected. If the MX records ever change, put the new hosts in the policy first.
+
+Next step: read the reports (Gmail, `to:waseem+tlsrpt@automancer.uk`). After two weeks with no
+failures, set `mode: enforce`, then raise `max_age` towards a year (31557600).
+
+Undo: publish `mode: none` with `max_age: 86400` and its new id, wait a week (the longest `max_age`
+served), then delete the two TXT records, the route and the `mta-sts` AAAA record (Executor
+`cloudflare-full-access` `dnsRecordsForAZone.dnsRecordsForAZoneDeleteDnsRecord`,
+`workerRoutes.workerRoutesDeleteRoute`) and revert the Worker and verifier change. Deleting the
+TXT record alone does not clear a policy senders have kept. While the mode is `testing`,
+deleting everything at once is also safe: no sender refuses mail under a testing policy.
+
 ## automancer.co.uk refuses forged mail (t21934)
 
 `automancer.co.uk` (Cloudflare zone `4d8f72d51dbdbf945ae9f6b15db0ac44`, the Automancer account)

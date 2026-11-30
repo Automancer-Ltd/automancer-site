@@ -94,6 +94,15 @@ WWW_URL='https://www.automancer.uk'
 # only there, on its own host, framed by automancer.uk alone. CHECK_URL is a
 # variable only so --self-test can point it at its fixture.
 CHECK_URL='https://check.automancer.uk'
+# Mail to automancer.uk must use TLS (t29449). The domain publishes an MTA-STS
+# policy (RFC 8461) from the edge Worker's own host and a TLS-RPT address (RFC
+# 8460): the policy answers 200 as text/plain at its exact path, its mode is
+# testing or enforce, the TXT id is the one ops/edge/worker.js derives from the
+# served text (mtaStsId), every live MX matches an mx line, and reports have
+# somewhere to go. MTA_STS_URL is a variable only so --self-test can point it
+# at its fixture.
+readonly MAIL_DOMAIN='automancer.uk'
+MTA_STS_URL='https://mta-sts.automancer.uk'
 readonly WWW_PROBE='/services/?ref=www%20check'
 # automancer.co.uk and its www only redirect to automancer.uk (a Cloudflare
 # redirect rule on their own zone; docs/DEPLOYMENT.md › automancer.co.uk). Plain
@@ -1411,6 +1420,107 @@ PY
   printf '%s\n' "$verdict"
 }
 
+# check_mail_tls — mail servers sending to MAIL_DOMAIN can find and parse its
+# MTA-STS policy, the policy covers every MX the domain publishes, its DNS id
+# names the served text, and TLS reports have an address (t29449).
+check_mail_tls() {
+  local body hdr err rc=0 verdict
+  body=$(need_tmp) hdr=$(need_tmp) err=$(need_tmp)
+  # No -L: a sender never follows a redirect for the policy (RFC 8461 section 3.3).
+  curl -sS --max-time "$HTTP_TIMEOUT_SECS" -o "$body" -D "$hdr" "${MTA_STS_URL}/.well-known/mta-sts.txt" 2>"$err" || rc=$?
+  if (( rc != 0 )); then
+    printf 'GET %s/.well-known/mta-sts.txt did not complete: %s (%s)\n' "$MTA_STS_URL" "$(tr -d '\n' <"$err")" "$(curl_exit_hint "$rc")"
+    rm -f "$body" "$hdr" "$err"
+    return 1
+  fi
+  if ! verdict=$(python3 - "$body" "$hdr" "$DOH_URL" "$MAIL_DOMAIN" "$HTTP_TIMEOUT_SECS" 2>&1 <<'PY'
+import hashlib, json, re, sys, urllib.request
+from pathlib import Path
+
+body_path, hdr_path, doh, domain, timeout = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], float(sys.argv[5])
+raw = Path(body_path).read_bytes()
+lines = Path(hdr_path).read_text(encoding="utf-8", errors="replace").splitlines()
+status = lines[0].split()[1] if lines and len(lines[0].split()) > 1 else "?"
+got = {}
+for line in lines[1:]:
+    name, _, value = line.partition(":")
+    if value:
+        got[name.strip().lower()] = value.strip()
+if status != "200":
+    sys.exit(f"the policy answered HTTP {status}, expected 200 (senders follow no redirect)")
+if got.get("content-type", "").split(";")[0].strip().lower() != "text/plain":
+    sys.exit(f"the policy is {got.get('content-type')}, expected text/plain")
+text = raw.decode("ascii", errors="replace")
+fields = {}
+for line in [l for l in re.split(r"\r?\n", text) if l]:
+    m = re.fullmatch(r"([A-Za-z0-9_]+):[ \t]*(\S+)", line)
+    if not m:
+        sys.exit(f"the policy has a line senders cannot parse: {line!r}")
+    fields.setdefault(m.group(1), []).append(m.group(2))
+if not text.startswith("version: STSv1"):
+    sys.exit("the policy does not start with version: STSv1")
+mode = (fields.get("mode") or ["absent"])[0]
+if mode not in ("testing", "enforce"):
+    sys.exit(f"the policy's mode is {mode}, expected testing or enforce")
+age = (fields.get("max_age") or [""])[0]
+if not age.isdigit() or not 86400 <= int(age) <= 31557600:
+    sys.exit(f"the policy's max_age is {age or 'absent'}, expected 86400 to 31557600 seconds")
+patterns = fields.get("mx", [])
+
+def answers(name, rtype):
+    code = {"MX": 15, "TXT": 16}[rtype]
+    req = urllib.request.Request(f"{doh}?name={name}&type={rtype}", headers={"Accept": "application/dns-json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data = json.load(r)
+    except Exception as e:
+        sys.exit(f"{rtype} {name}: DNS-over-HTTPS query to {doh} failed ({e})")
+    if data.get("Status") not in (0, 3):  # NOERROR or NXDOMAIN; anything else is unreadable
+        sys.exit(f"{rtype} {name}: resolver answered DNS status {data.get('Status')}")
+    out = []
+    for a in data.get("Answer") or []:
+        if a.get("type") != code:
+            continue  # a CNAME hop on the way
+        v = str(a.get("data", ""))
+        # TXT strings come quoted from some resolvers, bare from others.
+        out.append("".join(re.findall(r'"((?:[^"\\]|\\.)*)"', v)) if v.startswith('"') else v)
+    return out
+
+def covers(pattern, host):
+    # RFC 8461 section 4.1: "*." stands for exactly one leftmost label.
+    if pattern.startswith("*."):
+        head, _, rest = host.partition(".")
+        return bool(head) and rest == pattern[2:]
+    return host == pattern
+
+hosts = [m.split()[-1].rstrip(".").lower() for m in answers(domain, "MX")]
+if not hosts:
+    sys.exit(f"{domain} publishes no MX")
+uncovered = [h for h in hosts if not any(covers(p.lower(), h) for p in patterns)]
+if uncovered:
+    sys.exit(f"MX {', '.join(uncovered)} matches no mx line of the policy ({', '.join(patterns) or 'none'}): mail to it would be refused under enforce")
+sts = [t for t in answers(f"_mta-sts.{domain}", "TXT") if t.startswith("v=STSv1")]
+if len(sts) != 1:
+    sys.exit(f"_mta-sts.{domain} has {len(sts)} v=STSv1 records, expected exactly one")
+tags = dict(p.strip().partition("=")[::2] for p in sts[0].split(";") if p.strip())
+want = hashlib.sha256(raw).hexdigest()[:32]
+if tags.get("id") != want:
+    sys.exit(f"_mta-sts.{domain} id is {tags.get('id')}, but the served policy's id is {want} (mtaStsId): publish the new id after the policy")
+rpt = [t for t in answers(f"_smtp._tls.{domain}", "TXT") if t.startswith("v=TLSRPTv1")]
+rua = dict(p.strip().partition("=")[::2] for p in rpt[0].split(";") if p.strip()).get("rua", "") if len(rpt) == 1 else ""
+if len(rpt) != 1 or not re.match(r"(mailto:[^,@\s]+@[^,\s]+|https://\S+)", rua):
+    sys.exit(f"_smtp._tls.{domain} has {rpt or 'no TLS-RPT record'}, expected one v=TLSRPTv1 with a mailto: or https: rua")
+print(f"{domain} mail must use TLS: MTA-STS mode {mode}, max_age {age}, id {want}, covers {len(hosts)} MX; TLS reports to {rua}")
+PY
+  ); then
+    printf 'mail TLS policy: %s\n' "$(printf '%s' "$verdict" | tr '\n' ' ')"
+    rm -f "$body" "$hdr" "$err"
+    return 1
+  fi
+  rm -f "$body" "$hdr" "$err"
+  printf '%s\n' "$verdict"
+}
+
 # redirect_hop <url> — one request, no redirect followed. Prints
 # "<status>|<location>|<hsts>", or a reason and returns 1.
 redirect_hop() {
@@ -2120,6 +2230,43 @@ print(json.dumps({"routes": routes, "default": {"status": 404, "body": ""}}))
 PY
 }
 
+# self_test_mail_tls_scenario <mutation> — the MTA-STS policy at
+# /.well-known/mta-sts.txt and DNS-over-HTTPS answers for MAIL_DOMAIN's MX,
+# _mta-sts and _smtp._tls TXT, as production serves them. The policy's id is
+# derived from the served bytes, as mtaStsId does. <mutation> breaks one rule;
+# "none" is the control.
+self_test_mail_tls_scenario() {
+  python3 - "$1" "$MAIL_DOMAIN" >"$SELFTEST_SCENARIO" <<'PY'
+import hashlib, json, sys
+mutation, d = sys.argv[1], sys.argv[2]
+known = {"none", "missing", "redirected", "html", "mode_none", "stale_id", "mx_uncovered", "no_tlsrpt", "sts_twice", "servfail"}
+if mutation not in known:
+    sys.exit(f"unknown mutation {mutation}")
+mode = "none" if mutation == "mode_none" else "testing"
+policy = f"version: STSv1\r\nmode: {mode}\r\nmx: aspmx.l.google.com\r\nmx: *.aspmx.l.google.com\r\nmax_age: 604800\r\n"
+pid = hashlib.sha256(policy.encode()).hexdigest()[:32]
+def answer(name, rtype, data, status=0):
+    code = {"MX": 15, "TXT": 16}[rtype]
+    return {"body": json.dumps({"Status": status, "Answer": [{"name": name, "type": code, "data": x} for x in data]}),
+            "headers": {"Content-Type": "application/dns-json"}}
+served = {
+    "missing": {"status": 404, "body": "Not found\n"},
+    "redirected": {"status": 301, "body": "", "headers": {"Location": "https://example.com/mta-sts.txt"}},
+    "html": {"status": 200, "body": policy, "headers": {"Content-Type": "text/html; charset=utf-8"}},
+}.get(mutation, {"status": 200, "body": policy, "headers": {"Content-Type": "text/plain; charset=utf-8"}})
+mx = ["1 aspmx.l.google.com.", "5 alt1.aspmx.l.google.com."] + (["10 mail.example.com."] if mutation == "mx_uncovered" else [])
+sts = [f'"v=STSv1; id={"0" * 32 if mutation == "stale_id" else pid}"'] + ([f'"v=STSv1; id={pid}x"'] if mutation == "sts_twice" else [])
+rpt = [] if mutation == "no_tlsrpt" else ["v=TLSRPTv1; rua=mailto:tls-reports@example.com"]
+routes = {
+    "/.well-known/mta-sts.txt": served,
+    f"/dns-query?name={d}&type=MX": answer(d, "MX", mx, 2 if mutation == "servfail" else 0),
+    f"/dns-query?name=_mta-sts.{d}&type=TXT": answer(f"_mta-sts.{d}", "TXT", sts),
+    f"/dns-query?name=_smtp._tls.{d}&type=TXT": answer(f"_smtp._tls.{d}", "TXT", rpt),
+}
+print(json.dumps({"routes": routes, "default": {"status": 404, "body": ""}}))
+PY
+}
+
 # self_test_expect <expected> <label> <fn> [args...]
 # Run one check directly (no poll_check retry budget) and assert its result is
 # the expected direction. Records a failure in SELF_TEST_FAILURES and always
@@ -2474,6 +2621,23 @@ PY
     done
   done
 
+  MTA_STS_URL=$BASE_URL
+  for mutation in missing redirected html mode_none stale_id mx_uncovered no_tlsrpt sts_twice servfail; do
+    case $mutation in
+      missing|redirected) label="the MTA-STS policy answers 200 at its own path, with no redirect" ;;
+      html) label="the MTA-STS policy is served as text/plain" ;;
+      mode_none) label="the MTA-STS policy is in testing or enforce mode" ;;
+      stale_id|sts_twice) label="exactly one _mta-sts record, whose id names the served policy" ;;
+      mx_uncovered) label="every MX of the mail domain matches the MTA-STS policy" ;;
+      no_tlsrpt) label="the mail domain publishes a TLS-RPT address" ;;
+      servfail) label="an unreadable DNS answer fails the mail TLS check" ;;
+    esac
+    self_test_mail_tls_scenario "$mutation"
+    self_test_expect fail "$label" check_mail_tls
+    self_test_mail_tls_scenario none
+    self_test_expect pass "$label" check_mail_tls
+  done
+
   REDIRECT_HTTP_BASE="${BASE_URL}/http/" REDIRECT_HTTPS_BASE="${BASE_URL}/https/"
   for mutation in skips_upgrade drops_query no_hsts short_hsts no_subdomains; do
     case "$mutation" in
@@ -2770,6 +2934,7 @@ main() {
     if ! poll_check "only the CAs in use may issue certificates for ${CAA_DOMAINS[*]} (signed CAA)" check_caa; then :; fi
     if ! poll_check "www.automancer.uk answers one 301 to the apex from the Worker" check_www_redirect; then :; fi
     if ! poll_check "the contact form's security check frame runs only its own script and Turnstile, framed by automancer.uk alone" check_security_check_frame; then :; fi
+    if ! poll_check "mail to ${MAIL_DOMAIN} must use TLS: MTA-STS policy covers every MX, its id names the served text, TLS-RPT has an address" check_mail_tls; then :; fi
     if ! poll_check "${REDIRECT_DOMAINS[*]} upgrade to HTTPS on their own name, then 301 to automancer.uk with HSTS" check_redirect_domains; then :; fi
   fi
   if ! poll_check "served HTML pages enforce default-src 'none', Trusted Types and a connect-src of this site alone" check_page_csp; then :; fi

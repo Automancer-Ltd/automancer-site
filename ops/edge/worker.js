@@ -39,6 +39,10 @@
 //   - check.automancer.uk (CHECK_HOST) answers only the contact form's security
 //     check frame, so Cloudflare's Turnstile script never runs in a page of the
 //     site and cannot read the form (securityCheck, t27305).
+//   - mta-sts.automancer.uk (MTA_STS_HOST) answers only the domain's MTA-STS
+//     policy (RFC 8461), which tells mail servers sending to @automancer.uk,
+//     enquiries from the contact form included, to deliver only over TLS to
+//     Google's verified servers (mtaStsPolicy, t29449).
 // Everything else passes through untouched. Deploy and undo: docs/DEPLOYMENT.md.
 //
 // The files come from the GitHub Pages project address (PAGES), not from
@@ -1338,12 +1342,82 @@ export async function securityCheck(request, env) {
   return new Response(request.method === 'HEAD' ? null : body, { status: 200, headers });
 }
 
+// The MTA-STS policy of automancer.uk (RFC 8461, t29449). automancer.uk is also the business's
+// mail domain, and every enquiry from the contact form reaches waseem@automancer.uk by email
+// (automancer-api sends it through Resend). SMTP between mail servers encrypts only if both sides
+// offer it, and nothing checks the certificate, so a network in the path could strip STARTTLS or
+// present its own certificate and read or change the mail. A sending server that honours MTA-STS
+// (Gmail, Microsoft 365 and others) reads this policy and must then reach only the listed MX hosts,
+// over TLS with a valid certificate for that host. Mail servers find the policy through the TXT
+// record _mta-sts.automancer.uk, whose id must change whenever this text does: mtaStsId() derives
+// it from the text, so a release whose policy and DNS id disagree fails check_mail_tls in
+// ops/verify-production.sh. MTA_STS_HOST needs a proxied DNS record and a route to this Worker,
+// like CHECK_HOST (docs/DEPLOYMENT.md, Mail to automancer.uk must use TLS).
+//
+// mode is testing first, as Google advises for two weeks: senders deliver as before and report
+// what they found to the TLS-RPT address (_smtp._tls.automancer.uk). Every MX was checked to offer
+// TLS 1.3 with a valid certificate for its name on 30 Nov 2026. enforce is the next step once the
+// reports are clean. The mx lines are Google Workspace's MX hosts, and smtp.google.com, which
+// Google now gives new domains, so a move to it cannot stop mail. Change them with the MX records.
+export const MTA_STS_HOST = 'mta-sts.automancer.uk';
+export const MTA_STS_PATH = '/.well-known/mta-sts.txt';
+export const MTA_STS_POLICY = [
+  'version: STSv1',
+  'mode: testing',
+  'mx: aspmx.l.google.com',
+  'mx: *.aspmx.l.google.com',
+  'mx: smtp.google.com',
+  'max_age: 604800',
+].map((line) => `${line}\r\n`).join('');
+
+/** The TXT record id for MTA_STS_POLICY: the first 32 hex digits of its SHA-256 (RFC 8461 allows 1-32 letters or digits). */
+export async function mtaStsId(policy = MTA_STS_POLICY) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', ENCODE.encode(policy)));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+
+/** The answer on MTA_STS_HOST: the policy at MTA_STS_PATH, and nothing else. */
+export function mtaStsPolicy(request) {
+  const url = new URL(request.url);
+  const headers = new Headers({
+    'Strict-Transport-Security': SECURITY_HEADERS['Strict-Transport-Security'],
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+    'X-Robots-Tag': 'noindex',
+    // Senders must not use HTTP caching for the policy (RFC 8461 section 3.3); they keep it for
+    // max_age themselves. no-cache also keeps any proxy from answering with an older text.
+    'Cache-Control': 'no-cache',
+    'Content-Type': 'text/plain; charset=utf-8',
+  });
+  if (url.protocol === 'http:') {
+    url.protocol = 'https:';
+    headers.set('Location', url.toString());
+    headers.delete('Content-Type');
+    return new Response(null, { status: 301, headers });
+  }
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    headers.set('Allow', 'GET, HEAD');
+    return new Response(null, { status: 405, headers });
+  }
+  // Senders never follow a redirect for the policy, so it is answered at its exact path only.
+  if (url.pathname !== MTA_STS_PATH) {
+    return new Response(request.method === 'HEAD' ? null : 'Not found\n', { status: 404, headers });
+  }
+  return new Response(request.method === 'HEAD' ? null : MTA_STS_POLICY, { status: 200, headers });
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (new URL(request.url).hostname === CHECK_HOST) {
       const check = await securityCheck(request, env);
       if (EDGE_SOURCE.test(env?.EDGE_SOURCE ?? '')) check.headers.set(EDGE_SOURCE_HEADER, env.EDGE_SOURCE);
       return check;
+    }
+    if (new URL(request.url).hostname === MTA_STS_HOST) {
+      const policy = mtaStsPolicy(request);
+      if (EDGE_SOURCE.test(env?.EDGE_SOURCE ?? '')) policy.headers.set(EDGE_SOURCE_HEADER, env.EDGE_SOURCE);
+      return policy;
     }
     const out = secured(await respond(request, env, ctx));
     if (EDGE_SOURCE.test(env?.EDGE_SOURCE ?? '')) out.headers.set(EDGE_SOURCE_HEADER, env.EDGE_SOURCE);
