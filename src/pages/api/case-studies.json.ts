@@ -1,11 +1,13 @@
 // Every non-draft case study, with full body text (raw Markdown).
 // Same collection filter/order as the /work pages.
 import type { APIRoute } from 'astro';
-import { getStudies, abs } from '../../data/site-content';
+import { getStudies, getNotes, abs } from '../../data/site-content';
+import { notesCitingStudy } from '../../data/note-links';
 import { build } from '../../data/build';
 
 export const GET: APIRoute = async () => {
   const studies = await getStudies();
+  const notes = (await getNotes()).map((n) => ({ id: n.id, date: n.data.date, body: n.body ?? '', title: n.data.title }));
   const payload = {
     schemaVersion: '1.0',
     generatedAt: build.time.toISOString(),
@@ -24,6 +26,9 @@ export const GET: APIRoute = async () => {
       status: e.data.status,
       stats: e.data.stats.map((s) => ({ value: s.v, label: s.l, claims: s.claims })),
       facts: e.data.facts.map((s) => ({ value: s.v, label: s.l, claims: s.claims })),
+      // The field notes that link to this study, most links first; its page shows the first three
+      // under "Field notes from this work" (src/data/note-links.ts, t29908).
+      fieldNotes: notesCitingStudy(e.id, notes).map((n) => ({ slug: n.id, title: n.title, url: abs(`/field-notes/${n.id}`) })),
       body: e.body,
     })),
   };

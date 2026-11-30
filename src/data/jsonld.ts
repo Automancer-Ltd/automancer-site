@@ -213,6 +213,8 @@ export interface ArticleNodeOpts {
   articleSection?: string;
   /** Root-relative path of the note's share card (src/data/share-cards.ts). */
   image: string;
+  /** The case studies the note links to (src/data/note-links.ts, t29908): page path and title. */
+  cites?: readonly { path: string; title: string }[];
 }
 
 /**
@@ -239,6 +241,15 @@ export function articleNode(opts: ArticleNodeOpts) {
     creditText: noteByline(reviewer),
     publisher: { '@id': ORG_ID },
     ...(opts.articleSection ? { articleSection: [opts.articleSection] } : {}),
+    // The work the note was written from: each case study, by the title and address its own page
+    // publishes (its Article node is caseStudyNode, on that page).
+    ...(opts.cites?.length
+      ? { citation: opts.cites.map((study) => ({
+          '@type': 'Article',
+          headline: study.title,
+          url: new URL(pagePath(study.path), business.url).toString(),
+        })) }
+      : {}),
   };
 }
 

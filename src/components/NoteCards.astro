@@ -1,0 +1,47 @@
+---
+/**
+ * Field notes offered at the end of a page, as the Field Notes index's cards: a field note's
+ * "Keep reading" (src/data/related-notes.ts), a case study's "Field notes from this work" and
+ * /services/' "Field notes on these services" (src/data/note-links.ts, t29908).
+ *
+ * Navigation, not the page's words: it changes no page date and is not in the Markdown twin
+ * (data-page-words="skip"). On a laptop the cards sit three to a row across the page
+ * (note-rows.css); phones and tablets keep the index's rows. Not printed (print.css).
+ *
+ * A page that uses it imports src/styles/note-rows.css itself, first among its styles: imported
+ * here, the component's styles would move the page's own <style> after global.css in the bundle
+ * and change which of two equal rules wins (a case study's title size did, t29908).
+ */
+import type { CollectionEntry } from 'astro:content';
+import { noteTopic } from '../data/note-topics';
+
+interface Props {
+  /** The heading, and the navigation's accessible name. */
+  title: string;
+  notes: readonly CollectionEntry<'field-notes'>[];
+  /** Names the list for tests and scripts: data-read-next on a field note, data-note-links elsewhere. */
+  marker: 'read-next' | 'note-links';
+}
+
+const { title, notes, marker } = Astro.props;
+const short = (dt: Date) => dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+const attrs = { [`data-${marker}`]: '' };
+---
+
+{notes.length > 0 && (
+  <nav class="read-next" aria-label={title} {...attrs} data-page-words="skip">
+    <h2 class="read-next__title">{title}</h2>
+    <div class="note-list">
+      {notes.map((n) => (
+        <a href={`/field-notes/${n.id}/`} class="note-row note-row--compact">
+          <div class="note-row__head">
+            <h3 class="note-row__title">{n.data.title}</h3>
+            <span class="note-row__meta">{short(n.data.date)} · {noteTopic(n.data)}</span>
+          </div>
+          <p class="note-row__sum">{n.data.summary ?? n.data.description}</p>
+          <span class="note-row__line" aria-hidden="true"></span>
+        </a>
+      ))}
+    </div>
+  </nav>
+)}

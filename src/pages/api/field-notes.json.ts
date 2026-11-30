@@ -1,7 +1,8 @@
 // Every non-draft field note, with full body text (raw Markdown).
 // Same collection filter/order as the /field-notes pages.
 import type { APIRoute } from 'astro';
-import { getNotes, abs, claimEvidenceUrls, noteClaims } from '../../data/site-content';
+import { getNotes, getStudies, abs, claimEvidenceUrls, noteClaims } from '../../data/site-content';
+import { studiesCitedBy } from '../../data/note-links';
 import { build } from '../../data/build';
 import { noteTopic, noteTopics } from '../../data/note-topics';
 import { noteRoles } from '../../data/byline';
@@ -9,6 +10,7 @@ import { noteRoles } from '../../data/byline';
 export const GET: APIRoute = async () => {
   const notes = await getNotes();
   const evidence = await claimEvidenceUrls();
+  const studies = await getStudies();
   const payload = {
     schemaVersion: '1.0',
     generatedAt: build.time.toISOString(),
@@ -28,6 +30,8 @@ export const GET: APIRoute = async () => {
       tags: e.data.tags,
       // The truth-layer claims the note states, each with where a person reads its evidence (t25645).
       claims: noteClaims(e, evidence),
+      // The case studies the note links to, in /work order; each study lists it in fieldNotes (t29908).
+      caseStudies: studiesCitedBy(e.body ?? '', studies).map((s) => ({ slug: s.id, url: abs(`/work/${s.id}`) })),
       body: e.body,
     })),
   };

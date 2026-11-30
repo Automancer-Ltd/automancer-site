@@ -1184,6 +1184,35 @@ test('a case card opens its study from anywhere on it, and its Sources link open
   await expectNoSidewaysScroll(page);
 });
 
+test('a case study and the price list lead to the field notes on them (t29908)', async ({ page }, info) => {
+  const desktop = info.project.name === 'desktop';
+  // A reader who finishes a case study is offered the notes written from that work, and each one
+  // leads back to the study.
+  await page.goto('/work/manufacturer-trade-portal/');
+  const fromWork = page.getByRole('navigation', { name: 'Field notes from this work' });
+  await fromWork.scrollIntoViewIfNeeded();
+  const cards = fromWork.getByRole('link');
+  await expect(cards).toHaveCount(3);
+  // On a laptop the three cards share one row, as a field note's "Keep reading" does.
+  const tops = await cards.evaluateAll((as) => as.map((a) => Math.round(a.getBoundingClientRect().top)));
+  expect(new Set(tops).size, `card tops ${tops.join(', ')}`).toBe(desktop ? 1 : 3);
+  await expectNoSidewaysScroll(page);
+  const title = (await cards.first().getByRole('heading').textContent())!.trim();
+  await cards.first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+  await expect(page.locator('.prose a[href^="/work/manufacturer-trade-portal/"]').first()).toBeAttached();
+
+  // The price list ends with the notes that discuss its offers, after the questions.
+  await page.goto('/services/');
+  const onServices = page.getByRole('navigation', { name: 'Field notes on these services' });
+  await onServices.scrollIntoViewIfNeeded();
+  await expect(onServices).toBeInViewport();
+  await expect(onServices.getByRole('link')).toHaveCount(3);
+  const faqBottom = (await page.locator('.faq').boundingBox())!;
+  expect((await onServices.boundingBox())!.y).toBeGreaterThan(faqBottom.y + faqBottom.height);
+  await expectNoSidewaysScroll(page);
+});
+
 test('the developer reference shows each whole command, copies it, and lists what comes back', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/developers/');

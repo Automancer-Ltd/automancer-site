@@ -78,6 +78,7 @@ src/data/business.ts        company facts, contact details, services and prices:
 src/data/site-content.ts    staticPages metadata (PageMeta) and collection loaders
 src/data/static-markdown.ts Markdown twin prose for static pages, twinRoute()
 src/data/page-words.ts      lists a page and its twin both show (home ladder, service offers, FAQs, About's rules)
+src/data/note-links.ts      which field notes a case study and /services/ lead to, and the same links in the API
 src/data/api.ts             API_ENDPOINTS registry behind /api/index.json, /openapi.json, /developers/
 src/config/site.ts          ENDPOINT_URL, FIELD_LIMITS, TURNSTILE_SITE_KEY, SECURITY_CHECK_URL, LEAD_ERROR_COPY
 src/content/                case-studies/*.md and field-notes/*.md (schema: src/content.config.ts)

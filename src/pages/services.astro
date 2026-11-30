@@ -1,9 +1,12 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import '../styles/note-rows.css';
 import SpectrumGlow from '../components/SpectrumGlow.astro';
-import { formatGBP, serviceById, serviceOfferAnchor } from '../data/business';
+import NoteCards from '../components/NoteCards.astro';
+import { formatGBP, serviceById, serviceOfferAnchor, services } from '../data/business';
 import { serviceCatalogNode } from '../data/jsonld';
-import { staticPages } from '../data/site-content';
+import { getNotes, staticPages } from '../data/site-content';
+import { NOTES_SHOWN, notesNamingServices } from '../data/note-links';
 import { NOT_SURE, contactHref } from '../data/enquiry';
 import { SERVICES_WORDS, SERVICE_FAQS, SERVICE_OFFERS } from '../data/page-words';
 
@@ -30,6 +33,14 @@ const offers = SERVICE_OFFERS.map((o) => ({
 }));
 
 const faqs = SERVICE_FAQS;
+
+// The field notes that discuss these offers by name: title first, then most mentions (src/data/note-links.ts).
+const onTheseServices = notesNamingServices(
+  (await getNotes()).map((n) => ({ id: n.id, date: n.data.date, title: n.data.title, body: n.body ?? '', note: n })),
+  services.map((s) => s.name),
+)
+  .slice(0, NOTES_SHOWN)
+  .map((r) => r.note);
 ---
 
 <BaseLayout
@@ -126,6 +137,9 @@ const faqs = SERVICE_FAQS;
         ))}
       </div>
     </div>
+    <div class="wrap services-notes">
+      <NoteCards title="Field notes on these services" notes={onTheseServices} marker="note-links" />
+    </div>
   </section>
 
   <!-- Final CTA -->
@@ -143,6 +157,8 @@ const faqs = SERVICE_FAQS;
 </BaseLayout>
 
 <style is:global>
+/* After the questions, the notes that answer the next ones (t29908). */
+.services-notes .read-next { margin-top: clamp(4rem, 8vw, 6rem); }
 /* Offer detail blocks (services page) */
 .offer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: start; }
 .offer__lede { container-type: inline-size; }

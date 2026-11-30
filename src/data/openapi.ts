@@ -210,6 +210,18 @@ const schemas: Record<string, JsonSchema> = {
                 { required: ['value', 'label', 'claims'] }
               ),
             },
+            fieldNotes: {
+              type: 'array',
+              description: 'The field notes that link to this case study, most links first. The page shows the first three under "Field notes from this work". Empty when no note links to it.',
+              items: obj(
+                {
+                  slug: str('The note\'s fieldNotes[].slug in /api/field-notes.json.'),
+                  title: str(),
+                  url: uri(),
+                },
+                { required: ['slug', 'title', 'url'] }
+              ),
+            },
             body: str('Full body text as raw Markdown.'),
           },
           {
@@ -223,6 +235,7 @@ const schemas: Record<string, JsonSchema> = {
               'sector',
               'tags',
               'stats',
+              'fieldNotes',
               'body',
             ],
           }
@@ -300,6 +313,17 @@ const schemas: Record<string, JsonSchema> = {
                 { required: ['id', 'evidenceUrl'] }
               ),
             },
+            caseStudies: {
+              type: 'array',
+              description: 'The case studies this note links to, in /work order: the work it was written from. Each lists the note in its fieldNotes. Empty when it links to none.',
+              items: obj(
+                {
+                  slug: str('The study\'s caseStudies[].slug in /api/case-studies.json.'),
+                  url: uri(),
+                },
+                { required: ['slug', 'url'] }
+              ),
+            },
             body: str('Full body text as raw Markdown.'),
           },
           {
@@ -316,6 +340,7 @@ const schemas: Record<string, JsonSchema> = {
               'byline',
               'tags',
               'claims',
+              'caseStudies',
               'body',
             ],
           }
