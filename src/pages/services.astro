@@ -302,18 +302,19 @@ const onTheseServices = notesNamingServices(
 
 @media screen and (height >= 30rem) {
   .services-offers > .toc--inline[data-toc-ready] { position: sticky; top: var(--nav-h, 4.3rem); }
-  .services-offers:has(> [data-toc-ready]) .service-detail {
+  .services-offers:where(:has(> [data-toc-ready])) .service-detail {
     scroll-margin-block-start: calc(var(--nav-h, 4.3rem) + 2.875rem);
   }
 }
 
 @media screen {
-  @container service-offers (width >= 22rem) {
+  @container service-offers (width >= 21.5em) {
     .services-offers .toc__now:not(:empty) { display: block; }
   }
 }
 
-@container service-offers (width >= 64rem) {
+/* Base this on the container's text size so the four columns have room to read. */
+@container service-offers (width >= 59em) {
   .services-offers > .toc--inline { display: none; }
   .services-offers > .toc--rail {
     display: block;
@@ -346,7 +347,7 @@ const onTheseServices = notesNamingServices(
 }
 
 @media screen and (height >= 30rem) {
-  @container service-offers (width >= 64rem) {
+  @container service-offers (width >= 59em) {
     .services-offers > .toc--rail { position: sticky; inset-block-start: var(--nav-h, 4.3rem); }
     .services-offers .service-detail { scroll-margin-block-start: calc(var(--nav-h, 4.3rem) + 5rem); }
   }

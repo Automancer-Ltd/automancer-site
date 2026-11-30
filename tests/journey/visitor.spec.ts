@@ -236,6 +236,15 @@ test('visitor can compare offers while reading their details', async ({ page }, 
 
   await page.locator('.faq').scrollIntoViewIfNeeded();
   await expect(comparison).not.toBeInViewport();
+
+  if (!mobile) {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));
+    await page.locator('.overview-list').getByRole('link', { name: services[2].name }).click();
+    const compactComparison = page.locator('details').filter({ hasText: 'Compare services' });
+    await expect(compactComparison.locator('summary')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('heading', { name: services[2].name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test('enlarged text keeps the headline, service names and prices inside their panels', async ({ page }, info) => {
