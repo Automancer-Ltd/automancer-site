@@ -85,13 +85,17 @@ function articleContents(nav: HTMLElement | null): void {
   }
   const bar = document.querySelector<HTMLDetailsElement>('details.toc--inline');
   const parts = bar ? [...bar.querySelectorAll(':scope > ol > li')] : [];
+  const firstSection = bar?.closest('[data-toc-scroll-margin]') ? heads[0] : undefined;
   let current: string | null | undefined;
   let queued = false;
 
   const mark = () => {
     queued = false;
     let id: string | null = null;
-    for (const h of heads) if (h.getBoundingClientRect().top <= innerHeight / 4) id = h.id;
+    // A full-width bar can put the section's landing point lower than a quarter of the viewport.
+    const scrollMargin = firstSection ? parseFloat(getComputedStyle(firstSection).scrollMarginBlockStart) : 0;
+    const readingLine = Math.max(innerHeight / 4, scrollMargin + 1);
+    for (const h of heads) if (h.getBoundingClientRect().top <= readingLine) id = h.id;
     if (id === current) return;
     current = id;
     for (const a of links) {
@@ -102,7 +106,7 @@ function articleContents(nav: HTMLElement | null): void {
     const a = bar.querySelector('a[aria-current]');
     const at = a ? parts.findIndex((li) => li.contains(a)) : -1;
     bar.toggleAttribute('data-at', at >= 0);
-    bar.querySelector('[data-toc-now]')!.textContent = at < 0 ? '' : a!.textContent;
+    bar.querySelector('[data-toc-now]')!.textContent = (a?.querySelector('[data-toc-link-label]') ?? a)?.textContent ?? '';
     bar.querySelector('[data-toc-step]')!.textContent = at < 0 ? '' : `${at + 1}/${parts.length}`;
   };
 
@@ -118,11 +122,12 @@ function articleContents(nav: HTMLElement | null): void {
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && bar.open) closeAndFocus(bar);
     });
+    bar.setAttribute('data-toc-ready', '');
     // It sits right under the fixed nav, whatever height the nav has.
     if (nav && 'ResizeObserver' in window) {
       new ResizeObserver(() => {
         document.documentElement.style.setProperty('--nav-h', `${nav.offsetHeight}px`);
-      }).observe(nav);
+      }).observe(nav, { box: 'border-box' });
     }
   }
   addEventListener(

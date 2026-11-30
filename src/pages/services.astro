@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import '../styles/note-rows.css';
+import ArticleContents from '../components/ArticleContents.astro';
 import SpectrumGlow from '../components/SpectrumGlow.astro';
 import NoteCards from '../components/NoteCards.astro';
 import { formatGBP, serviceById, serviceOfferAnchor, services } from '../data/business';
@@ -31,6 +32,8 @@ const offers = SERVICE_OFFERS.map((o) => ({
   href: contactHref(o.service.id),
   includes: o.service.includes,
 }));
+const offerHeadings = offers.map((offer) => ({ depth: 2, slug: offer.anchor, text: offer.name }));
+const offerPrices = new Map(overview.map(({ service, from }) => [serviceOfferAnchor(service.id), `from ${from}`]));
 
 const faqs = SERVICE_FAQS;
 
@@ -88,6 +91,9 @@ const onTheseServices = notesNamingServices(
   </section>
 
   <!-- Offer detail blocks -->
+  <div class="services-offers" data-toc-scroll-margin>
+    <ArticleContents headings={offerHeadings} variant="inline" label="Compare services" linkNotes={offerPrices} unit="offers" />
+    <ArticleContents headings={offerHeadings} variant="rail" label="Compare services" linkNotes={offerPrices} />
   {offers.map((o, i) => (
     <section class={`section service-detail ${i % 2 === 0 ? 'on-paper' : 'on-dark hatch'}`} id={o.anchor} tabindex="-1" aria-labelledby={`offer-name-${i + 1}`}>
       <div class="wrap">
@@ -120,6 +126,7 @@ const onTheseServices = notesNamingServices(
       </div>
     </section>
   ))}
+  </div>
 
   <!-- FAQs -->
   <section class="section on-near">
@@ -251,6 +258,100 @@ const onTheseServices = notesNamingServices(
   .services-hero .overview-row:hover .overview-row__name { text-decoration: underline; text-underline-offset: 0.2em; }
 }
 .service-detail { scroll-margin-block-start: var(--sp-20); }
+
+/* The comparison stays with the four offers. It rolls away when the questions begin. */
+@media screen {
+  .services-offers { container: service-offers / inline-size; }
+  .services-offers .service-detail { --section-y: clamp(2.5rem, 5vw, 4rem); }
+  .services-offers > .toc {
+    background: var(--bg);
+    border-block: 1px solid var(--border);
+    z-index: calc(var(--z-nav) - 1);
+  }
+  .services-offers > .toc--inline { display: block; position: relative; top: auto; margin: 0; }
+  .services-offers > .toc--inline > summary { max-inline-size: none; }
+  .services-offers .toc--inline[data-at] .toc__label {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    clip-path: none;
+  }
+  .services-offers .toc__label { color: var(--ink); }
+  .services-offers .toc__count, .services-offers .toc__step, .services-offers .toc__now { display: none; }
+  .services-offers .toc__now { color: var(--muted); text-align: end; }
+  .services-offers .toc--inline > ol { margin: 0; max-height: min(65dvh, 24rem); }
+  .services-offers .toc--inline:not([data-toc-ready]) > ol { position: static; box-shadow: none; }
+  .services-offers .toc--inline a {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-4);
+    min-block-size: 2.75rem;
+    padding-block: var(--sp-3);
+  }
+  .services-offers .toc--inline li + li { border-block-start: 1px solid var(--border); }
+  .services-offers .toc__link-note { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .services-offers a[aria-current] [data-toc-link-label] {
+    text-decoration: underline;
+    text-underline-offset: 0.23em;
+  }
+  .services-offers :is(a, summary):active { background: var(--g-900); }
+  .services-offers > .toc--rail { display: none; }
+}
+
+@media screen and (height >= 30rem) {
+  .services-offers > .toc--inline[data-toc-ready] { position: sticky; top: var(--nav-h, 4.3rem); }
+  .services-offers:has(> [data-toc-ready]) .service-detail {
+    scroll-margin-block-start: calc(var(--nav-h, 4.3rem) + 2.875rem);
+  }
+}
+
+@media screen {
+  @container service-offers (width >= 22rem) {
+    .services-offers .toc__now:not(:empty) { display: block; }
+  }
+}
+
+@container service-offers (width >= 64rem) {
+  .services-offers > .toc--inline { display: none; }
+  .services-offers > .toc--rail {
+    display: block;
+    position: relative;
+    inset-block-start: auto;
+    max-block-size: none;
+    overflow: visible;
+    padding: var(--sp-2) var(--pad-x);
+  }
+  .services-offers > .toc--rail > .toc__label { display: none; }
+  .services-offers > .toc--rail > ol {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--sp-2);
+    max-inline-size: calc(var(--w-content) - 2 * var(--pad-x));
+    margin: 0 auto;
+    border: 0;
+  }
+  .services-offers .toc--rail a {
+    display: grid;
+    gap: var(--sp-1);
+    block-size: 100%;
+    align-content: start;
+    margin: 0;
+    border: 0;
+    border-radius: var(--radius);
+    padding: var(--sp-2) var(--sp-3);
+  }
+  .services-offers .toc--rail a[aria-current] { background: var(--g-900); }
+}
+
+@media screen and (height >= 30rem) {
+  @container service-offers (width >= 64rem) {
+    .services-offers > .toc--rail { position: sticky; inset-block-start: var(--nav-h, 4.3rem); }
+    .services-offers .service-detail { scroll-margin-block-start: calc(var(--nav-h, 4.3rem) + 5rem); }
+  }
+}
+
 .section-head.services-path {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
