@@ -24,7 +24,13 @@ const BUILD_INPUTS = ['src', 'public', 'ops', 'astro.config.mjs', 'package.json'
 const BIN = path.join(ROOT, 'node_modules', '.bin');
 const env = { ...process.env, PATH: `${BIN}${path.delimiter}${process.env.PATH ?? ''}` };
 
-/** Runs a command; resolves to its exit code. `quiet` keeps its output to print later. */
+/**
+ * Runs a command; resolves to its exit code. `quiet` keeps its output to print later.
+ * @param {string} command
+ * @param {string[]} args
+ * @param {{ extraEnv?: Record<string, string>, quiet?: boolean }} [options]
+ * @returns {Promise<{ code: number, output: string }>}
+ */
 function run(command, args, { extraEnv = {}, quiet = false } = {}) {
   return new Promise((resolve) => {
     const child = spawn(command, args, {
@@ -33,18 +39,27 @@ function run(command, args, { extraEnv = {}, quiet = false } = {}) {
       stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     });
     let output = '';
-    if (quiet) for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => (output += chunk));
+    if (quiet) for (const stream of [child.stdout, child.stderr]) stream?.on('data', (chunk) => (output += chunk));
     child.on('error', (error) => resolve({ code: 1, output: `${output}${error.message}\n` }));
     child.on('close', (code, signal) => resolve({ code: code ?? (signal ? 1 : 0), output }));
   });
 }
 
+/**
+ * @param {string} command
+ * @param {string[]} args
+ * @param {Record<string, string>} [extraEnv]
+ */
 async function step(command, args, extraEnv = {}) {
   const { code } = await run(command, args, { extraEnv });
   if (code !== 0) process.exit(code);
 }
 
-/** Newest modification time under `entry`, in milliseconds (0 when it does not exist). */
+/**
+ * Newest modification time under `entry`, in milliseconds (0 when it does not exist).
+ * @param {string} entry
+ * @returns {number}
+ */
 function newest(entry) {
   let stat;
   try {

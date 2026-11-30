@@ -21,6 +21,11 @@ const rounds = Number(roundsArg ?? 1);
 const origin = new URL(url).origin;
 
 const browser = await chromium.launch();
+/**
+ * @typedef {{ round: number, path: string, wait: number, end: number, bytes: number, url?: undefined,
+ *   status?: number, edge?: string | null, github?: string | null, colo?: string | null, encoding?: string | null }} AssetFile
+ */
+/** @type {AssetFile[]} */
 const files = [];
 for (let i = 0; i < rounds; i++) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
@@ -40,7 +45,7 @@ for (let i = 0; i < rounds; i++) {
   await page.goto(url, { waitUntil: 'load' });
   // The dictionary is fetched while the browser is idle, after load.
   await page.waitForLoadState('networkidle');
-  const timing = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => ({
+  const timing = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => /** @type {PerformanceResourceTiming} */ (e)).map((e) => ({
     url: e.name,
     wait: Math.round(e.responseStart - e.requestStart),
     end: Math.round(e.responseEnd),
@@ -54,10 +59,12 @@ for (let i = 0; i < rounds; i++) {
 }
 await browser.close();
 fs.writeFileSync(`${label}.json`, JSON.stringify(files, null, 2));
+/** @param {number[]} xs */
 const median = (xs) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.floor(s.length / 2)] : null;
 };
+/** @type {Record<string, number[]>} */
 const byEdge = {};
 for (const f of files) (byEdge[f.edge ?? 'none'] ??= []).push(f.wait);
 console.log(JSON.stringify({

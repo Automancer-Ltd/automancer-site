@@ -20,15 +20,25 @@ import path from 'node:path';
 import { brokenPromises, countByKind, readSurface } from './surface.mjs';
 
 const args = process.argv.slice(2);
+/**
+ * @param {string} name
+ * @param {string | boolean | null} fallback
+ * @returns {string | boolean | null}
+ */
 const flag = (name, fallback) => {
   const hit = args.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
   if (!hit) return fallback;
   return hit.includes('=') ? hit.slice(hit.indexOf('=') + 1) : true;
 };
 
-/** A built dist/ directory, read the way GitHub Pages serves it. */
+/**
+ * A built dist/ directory, read the way GitHub Pages serves it.
+ * @param {string} dir
+ * @returns {import('./surface.mjs').SiteReader}
+ */
 export function distReader(dir) {
   const root = path.resolve(dir);
+  /** @param {string} urlPath */
   const file = (urlPath) => {
     const joined = path.join(root, decodeURIComponent(urlPath));
     if (!joined.startsWith(root)) return null;
@@ -45,10 +55,18 @@ export function distReader(dir) {
   };
 }
 
-/** A served origin, read as an agent reads it. Caches are bypassed with a query string. */
+/**
+ * A served origin, read as an agent reads it. Caches are bypassed with a query string.
+ * @param {string} origin
+ * @returns {import('./surface.mjs').SiteReader}
+ */
 export function originReader(origin) {
   const base = origin.replace(/\/+$/, '');
   const bust = `contract=${Date.now()}`;
+  /**
+   * @param {string} urlPath
+   * @param {string} [method]
+   */
   const get = async (urlPath, method = 'GET') => {
     const url = `${base}${urlPath}${urlPath.includes('?') ? '&' : '?'}${bust}`;
     for (let attempt = 1; ; attempt += 1) {
@@ -72,8 +90,13 @@ export function originReader(origin) {
   };
 }
 
+/** @param {string} value */
 const looksLikeOrigin = (value) => /^https?:\/\//.test(value);
+/** @param {string} value */
 const readerFor = (value) => (looksLikeOrigin(value) ? originReader(value) : distReader(value));
+
+/** @param {unknown} error */
+const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 
 async function main() {
   const baselineArg = String(flag('baseline', 'https://automancer.uk'));
@@ -86,7 +109,7 @@ async function main() {
   try {
     after = await readSurface(candidate);
   } catch (error) {
-    console.error(`contract: cannot read the candidate ${candidateArg}: ${error.message}`);
+    console.error(`contract: cannot read the candidate ${candidateArg}: ${messageOf(error)}`);
     return 2;
   }
 
@@ -95,10 +118,10 @@ async function main() {
     before = await readSurface(readerFor(baselineArg));
   } catch (error) {
     if (allowUnreachable) {
-      console.log(`::warning title=Published contract not compared::${baselineArg} could not be read (${error.message}); this release was not checked against the promises it makes. The pull request's check was.`);
+      console.log(`::warning title=Published contract not compared::${baselineArg} could not be read (${messageOf(error)}); this release was not checked against the promises it makes. The pull request's check was.`);
       return 0;
     }
-    console.error(`contract: cannot read the baseline ${baselineArg}: ${error.message}`);
+    console.error(`contract: cannot read the baseline ${baselineArg}: ${messageOf(error)}`);
     return 2;
   }
 

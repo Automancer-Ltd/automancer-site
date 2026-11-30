@@ -89,31 +89,35 @@ const fmt = (d: Date) =>
               filtering itself is CSS (src/styles/note-filter.css). */}
           <InlineScript><script is:inline>
 (function () {
-  var box = document.querySelector('[data-note-filter]');
+  const box = document.querySelector('[data-note-filter]');
   if (!box) return;
-  var status = box.querySelector('[data-note-status]');
+  const status = box.querySelector('[data-note-status]');
   var total = document.querySelectorAll('.note-row').length;
   // #topic-<slug> picks a subject on arrival (each note's subject links here)
   // and brings the buttons into view; the hash names no element, so a
   // browser without this script lands at the top with every note showing.
   var fromHash = function () {
     var input = location.hash.indexOf('#topic-') === 0 && document.getElementById('pick-' + location.hash.slice(7));
-    if (!input || input.name !== 'topic') return;
+    if (!(input instanceof HTMLInputElement) || input.name !== 'topic') return;
     input.checked = true;
     if (document.prerendering) return;
     box.scrollIntoView({ block: 'start', behavior: 'instant' });
     // On a phone the buttons are one row that scrolls sideways: bring the picked one into it.
-    var row = input.closest('.note-filter__chips'), a = row.getBoundingClientRect(), b = input.parentElement.getBoundingClientRect();
+    var row = input.closest('.note-filter__chips'), chip = input.parentElement;
+    if (!row || !chip) return;
+    var a = row.getBoundingClientRect(), b = chip.getBoundingClientRect();
     row.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
   };
   fromHash();
   addEventListener('hashchange', fromHash);
   document.addEventListener('prerenderingchange', fromHash);
   box.addEventListener('change', function (e) {
-    var input = e.target, n = input.getAttribute('data-count');
+    var input = e.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    var n = input.getAttribute('data-count');
     history.replaceState(null, '', input.value ? '#topic-' + input.value : location.pathname + location.search);
-    status.textContent = input.value
-      ? 'Showing ' + n + (n === '1' ? ' note' : ' notes') + ' on ' + input.nextElementSibling.textContent + '.'
+    if (status) status.textContent = input.value
+      ? 'Showing ' + n + (n === '1' ? ' note' : ' notes') + ' on ' + input.nextElementSibling?.textContent + '.'
       : 'Showing all ' + total + ' notes.';
   });
 })();

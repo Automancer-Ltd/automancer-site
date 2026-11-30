@@ -37,13 +37,19 @@ import path from 'node:path';
 import { serveSite } from '../edge/local.mjs';
 
 const positional = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-const flag = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
+/**
+ * @param {string} name
+ * @param {string | number} fallback
+ */
+const flag = (name, fallback) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? String(fallback);
 const [distArg, label] = positional;
 if (!distArg || !label) throw new Error('usage: click-wait.mjs <dist> <label> [--engine=] [--rounds=] [--delay=] [--hover=] [--press=]');
 const live = /^https?:\/\//.test(distArg) ? distArg.replace(/\/$/, '') : null;
 const dist = live ? null : path.resolve(distArg);
 const engineName = flag('engine', 'firefox');
-const engine = { chromium, firefox, webkit }[engineName];
+/** @type {Record<string, import('@playwright/test').BrowserType>} */
+const engines = { chromium, firefox, webkit };
+const engine = engines[engineName];
 const rounds = Number(flag('rounds', 5));
 const delay = Number(flag('delay', 200));
 const hover = Number(flag('hover', 300));
@@ -54,18 +60,22 @@ const read = Number(flag('read', 2000));
 const menuRead = Number(flag('menu', 800));
 const rulesOff = process.argv.includes('--rules-off');
 const journey = (process.env.JOURNEY ?? (phone ? '/contact/,/services/,/work/,/field-notes/,/about/,/' : '/services/,/work/,/about/,/field-notes/,/')).split(',');
+/** @param {number} ms */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // What the page just opened reports: when it first painted (wall clock), how many bytes its HTML
 // cost on the wire (0 when the browser's cache answered) and where the nav links are.
+/** @param {boolean} phone */
 const probe = (phone) => new Promise((resolve) => {
   const read = () => {
     const f = performance.getEntriesByName('first-contentful-paint')[0];
-    const n = performance.getEntriesByType('navigation')[0];
+    const n = /** @type {PerformanceNavigationTiming} */ (performance.getEntriesByType('navigation')[0]);
+    /** @type {Record<string, { x: number, y: number }>} */
     const links = {};
     // A phone taps the link it sees on screen: any link, the header's Contact included.
     for (const e of document.querySelectorAll(phone ? 'a[href]' : 'nav a[href], a.nav__brand')) {
       const h = e.getAttribute('href');
+      if (h === null) continue;
       const b = e.getBoundingClientRect();
       if (links[h] || !e.checkVisibility() || b.top < 0 || b.bottom > innerHeight || !b.width) continue;
       links[h] = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
@@ -79,22 +89,25 @@ const probe = (phone) => new Promise((resolve) => {
   else addEventListener('load', later, { once: true });
 });
 
+/** @type {{ path: string, by: string, at: number, accept: string | undefined }[]} */
 let requests = [];
 // The dist/ as production serves it, through the edge Worker (ops/edge/local.mjs), with every
 // HTML page held back <delay> ms.
 const local = live ? null : await serveSite({
-  dist,
+  dist: dist ?? undefined,
   delay,
-  onRequest: (req) => {
-    const url = new URL(req.url, 'http://x');
+  onRequest: (/** @type {import('node:http').IncomingMessage} */ req) => {
+    const url = new URL(req.url ?? '', 'http://x');
     if (!url.pathname.endsWith('/') && !url.pathname.endsWith('.html')) return;
     const purpose = req.headers['sec-purpose'] ?? req.headers.purpose;
-    const by = purpose ? `speculation (${purpose})` : req.headers['sec-fetch-mode'] === 'navigate' ? 'navigate' : 'fetch';
+    const by = purpose ? `speculation (${String(purpose)})` : req.headers['sec-fetch-mode'] === 'navigate' ? 'navigate' : 'fetch';
     requests.push({ path: url.pathname, by, at: Date.now(), accept: req.headers.accept });
   },
 });
-const base = live ?? local.url;
+const base = live ?? local?.url;
+if (!base) throw new Error('no site to walk');
 
+/** @type {{ round: number, target: string, wait: number | null, fromCache: boolean, ahead: number, fetchedAhead: number, requests: string[], accept: string[] }[]} */
 const results = [];
 for (let r = 0; r < rounds; r++) {
   // --persistent: a profile on disk, as a real browser has (an ephemeral context may keep no
@@ -108,8 +121,8 @@ for (let r = 0; r < rounds; r++) {
     : await (await engine.launch()).newContext(screen);
   if (rulesOff) {
     await ctx.addInitScript(() => {
-      const supports = HTMLScriptElement.supports;
-      HTMLScriptElement.supports = (type) => type !== 'speculationrules' && supports.call(HTMLScriptElement, type);
+      const supports = HTMLScriptElement.supports.bind(HTMLScriptElement);
+      HTMLScriptElement.supports = (type) => type !== 'speculationrules' && supports(type);
     });
   }
   const tab = ctx.pages()[0] ?? (await ctx.newPage());
@@ -167,7 +180,9 @@ for (let r = 0; r < rounds; r++) {
   if (profile) fs.rmSync(profile, { recursive: true, force: true });
 }
 await local?.close();
+/** @param {(number | null)[]} xs */
 const med = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+/** @param {(number | null)[]} xs */
 const p75 = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length * 0.75)] : null; };
 const summary = {
   label, engine: engineName, origin: live ?? 'local dist', rounds, delay_ms: live ? null : delay,

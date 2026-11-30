@@ -17,13 +17,15 @@ const rounds = Number(roundsArg ?? 5);
 const wait = Number(waitArg ?? 660);
 const rtt = Number(rttArg ?? 0);
 
+/** @typedef {{ fcp: number | null, ttfb: number, load: number, res: { name: string, how: string, ms: number }[] }} Visit */
+
 const probe = () =>
-  new Promise((done) => {
+  new Promise((/** @type {(v: Visit) => void} */ done) => {
     const finish = () =>
       setTimeout(() => {
         const fcp = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null;
-        const nav = performance.getEntriesByType('navigation')[0];
-        const res = performance.getEntriesByType('resource').map((r) => ({
+        const nav = /** @type {PerformanceNavigationTiming} */ (performance.getEntriesByType('navigation')[0]);
+        const res = performance.getEntriesByType('resource').map((e) => /** @type {PerformanceResourceTiming} */ (e)).map((r) => ({
           name: new URL(r.name).pathname,
           // transferSize 0: served from the browser cache with no request at all.
           how: r.transferSize === 0 ? 'cache' : r.encodedBodySize > 0 && r.transferSize < r.encodedBodySize ? 'revalidated' : 'downloaded',
@@ -47,6 +49,7 @@ for (let i = 0; i < rounds; i++) {
 console.error(`cache filled in ${rounds} contexts; waiting ${wait}s for it to go stale`);
 await new Promise((r) => setTimeout(r, wait * 1000));
 
+/** @type {Visit[]} */
 const results = [];
 for (const ctx of contexts) {
   const page = await ctx.newPage();
@@ -61,7 +64,9 @@ for (const ctx of contexts) {
 }
 await browser.close();
 
+/** @param {(number | null | undefined)[]} xs */
 const median = (xs) => { const s = xs.filter((x) => x != null).sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+/** @param {string} how */
 const count = (how) => median(results.map((r) => r.res.filter((x) => x.how === how).length));
 const summary = {
   label, url, rounds, waitSeconds: wait, rttMs: rtt, at: new Date().toISOString(),

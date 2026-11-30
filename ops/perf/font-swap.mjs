@@ -27,13 +27,21 @@ import path from 'node:path';
 import { ORIGIN, routeSite } from '../edge/local.mjs';
 
 const args = process.argv.slice(2);
+/**
+ * @template {string | null} T
+ * @param {string} name
+ * @param {T} fallback
+ * @returns {string | T}
+ */
 const flag = (name, fallback) => {
   const hit = args.find((a) => a.startsWith(`--${name}=`));
   return hit ? hit.slice(name.length + 3) : fallback;
 };
 const dist = path.resolve(args.find((a) => !a.startsWith('--')) ?? 'dist');
 const widths = flag('widths', '390,1280').split(',').map(Number);
-const engine = { chromium, firefox, webkit }[flag('engine', 'chromium')];
+/** @type {Record<string, import('@playwright/test').BrowserType>} */
+const engines = { chromium, firefox, webkit };
+const engine = engines[flag('engine', 'chromium')];
 const live = args.includes('--live');
 const dpr = Number(flag('dpr', '1'));
 const sitemapXml = live ? await (await fetch(`${ORIGIN}/sitemap-0.xml`)).text() : fs.readFileSync(path.join(dist, 'sitemap-0.xml'), 'utf8');
@@ -55,29 +63,33 @@ const rows = [];
 for (const width of widths) {
   for (const p of paths) {
     const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 800 }, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
-    let release;
+    /** @type {(value?: unknown) => void} */
+    let release = () => {};
     const fontsHeld = new Promise((r) => { release = r; });
     // Last registered, first asked: the fonts wait for release(), then go on to the site.
-    await context.route('**/*', (route) => (new URL(route.request().url()).origin === ORIGIN ? route.fallback() : route.abort()));
+    await context.route('**/*', (/** @type {import('@playwright/test').Route} */ route) => (new URL(route.request().url()).origin === ORIGIN ? route.fallback() : route.abort()));
     if (!live) await routeSite(context, dist);
-    await context.route(`${ORIGIN}/**/*.woff2`, async (route) => {
+    await context.route(`${ORIGIN}/**/*.woff2`, async (/** @type {import('@playwright/test').Route} */ route) => {
       await fontsHeld;
       return route.fallback();
     });
     const page = await context.newPage();
     await page.addInitScript(() => {
-      window.__cls = 0;
-      new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; })
+      const w = /** @type {Window & typeof globalThis & { __cls: number }} */ (window);
+      w.__cls = 0;
+      new PerformanceObserver((l) => {
+        for (const e of /** @type {(PerformanceEntry & { hadRecentInput: boolean, value: number })[]} */ (l.getEntries())) if (!e.hadRecentInput) w.__cls += e.value;
+      })
         .observe({ type: 'layout-shift', buffered: true });
     });
     await page.goto(ORIGIN + p, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(400);
-    const clsBefore = await page.evaluate(() => window.__cls);
+    const clsBefore = await page.evaluate(() => /** @type {Window & typeof globalThis & { __cls: number }} */ (window).__cls);
     const before = await page.evaluate(blocks);
     release();
     await page.evaluate(async () => { await document.fonts.ready; await new Promise((r) => setTimeout(r, 300)); });
     const after = await page.evaluate(blocks);
-    const cls = await page.evaluate(() => window.__cls) - clsBefore;
+    const cls = await page.evaluate(() => /** @type {Window & typeof globalThis & { __cls: number }} */ (window).__cls) - clsBefore;
     const n = Math.min(before.tops.length, after.tops.length);
     const moves = Array.from({ length: n }, (_, i) => Math.abs(after.tops[i] - before.tops[i])).sort((a, b) => a - b);
     rows.push({ path: p, width, cls: Number(cls.toFixed(4)), height: after.height - before.height,
@@ -91,6 +103,7 @@ if (json) fs.writeFileSync(json, JSON.stringify(rows, null, 2));
 for (const r of rows) console.log(`${String(r.width).padStart(4)}  ${r.path.padEnd(72)} cls ${r.cls.toFixed(4)}  height ${String(r.height).padStart(5)}  moved ${r.moved}`);
 for (const width of widths) {
   const w = rows.filter((r) => r.width === width);
+  /** @param {number[]} xs */
   const med = (xs) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
   console.log(`${engine.name()} ${width}px: ${w.length} pages, CLS sum ${w.reduce((a, r) => a + r.cls, 0).toFixed(3)}, max ${Math.max(...w.map((r) => r.cls)).toFixed(3)}, ` +
     `median |height change| ${med(w.map((r) => Math.abs(r.height)))} px, median moved ${med(w.map((r) => r.moved))} px`);

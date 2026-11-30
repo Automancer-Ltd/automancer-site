@@ -37,6 +37,9 @@ export const PROMISE_KINDS = ['endpoint', 'operation', 'field', 'service', 'page
  * @typedef {{ kind: string, path?: string, field?: string, value?: string, key: string }} Promise_
  * @typedef {{ path: string, field?: string, replacement: string, deprecatedOn: string, sunset: string }} Deprecation
  * @typedef {{ promises: Map<string, Promise_>, deprecations: Deprecation[], noticeDays: number, publishedAt: string | null }} Surface
+ * A parsed JSON document of the served site (stability.json, openapi.json, ...): its shape is the
+ * site's to change, so the readers below check each step instead of trusting a type.
+ * @typedef {any} Json
  * @typedef {{ read: (path: string) => Promise<string | null>, resolves: (url: string) => Promise<boolean>, name: string }} SiteReader
  */
 
@@ -46,7 +49,13 @@ function promise(p) {
   return { ...p, key };
 }
 
-/** Every key path in a JSON value: `services[].priceFrom`, `address.postalCode`. */
+/**
+ * Every key path in a JSON value: `services[].priceFrom`, `address.postalCode`.
+ * @param {unknown} value
+ * @param {string} [prefix]
+ * @param {Set<string>} [out]
+ * @returns {Set<string>}
+ */
 export function fieldPaths(value, prefix = '', out = new Set()) {
   if (Array.isArray(value)) {
     for (const item of value) fieldPaths(item, `${prefix}[]`, out);
@@ -60,7 +69,12 @@ export function fieldPaths(value, prefix = '', out = new Set()) {
   return out;
 }
 
-/** Resolve a local `#/components/...` $ref, or return the node itself. */
+/**
+ * Resolve a local `#/components/...` $ref, or return the node itself.
+ * @param {Json} node
+ * @param {Json} spec
+ * @returns {Json}
+ */
 function deref(node, spec) {
   if (!node || typeof node !== 'object') return {};
   if (typeof node.$ref !== 'string' || !node.$ref.startsWith('#/')) return node;
@@ -73,6 +87,11 @@ function deref(node, spec) {
  * The fields a response schema declares (same path syntax as `fieldPaths`),
  * and the enum values it publishes for each. Unions (`oneOf`/`anyOf`) declare
  * the fields of every branch.
+ * @param {Json} schema
+ * @param {Json} spec
+ * @param {string} [prefix]
+ * @param {{ fields: Set<string>, enums: Map<string, Set<string>> }} [out]
+ * @param {Set<Json>} [seen]
  */
 export function schemaFields(schema, spec, prefix = '', out = { fields: new Set(), enums: new Map() }, seen = new Set()) {
   const node = deref(schema, spec);
@@ -103,13 +122,18 @@ function json(raw, what) {
   }
 }
 
-/** The response schema /openapi.json declares for a path's GET 200. */
+/**
+ * The response schema /openapi.json declares for a path's GET 200.
+ * @param {Json} spec
+ * @param {string} path
+ */
 function responseSchema(spec, path) {
   return spec.paths?.[path]?.get?.responses?.['200']?.content?.['application/json']?.schema;
 }
 
 /** Every <loc> in the sitemap index's sitemaps. @param {SiteReader} site */
 async function sitemapUrls(site) {
+  /** @param {string | null} xml */
   const locs = (xml) => [...(xml ?? '').matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1]);
   const urls = [];
   for (const sitemap of locs(await site.read('/sitemap-index.xml'))) {
@@ -131,6 +155,7 @@ export async function readSurface(site) {
 
   /** @type {Map<string, Promise_>} */
   const promises = new Map();
+  /** @param {Omit<Promise_, 'key'>} p */
   const add = (p) => {
     const made = promise(p);
     promises.set(made.key, made);
@@ -204,7 +229,7 @@ export async function brokenPromises(before, after, { today = new Date(), resolv
     // A page is kept only by a URL that still resolves (the page, or a
     // redirect left at it), whatever the inventory says.
     if (p.kind === 'page') {
-      if (await resolves(p.value)) continue;
+      if (await resolves(/** @type {string} */ (p.value))) continue;
     } else if (after.promises.has(p.key)) continue;
     if (withdrawnBy(p, before, today)) continue;
     let why;

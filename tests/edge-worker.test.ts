@@ -470,7 +470,7 @@ describe('edge Worker in front of GitHub Pages', () => {
     const page = `<!doctype html><html><head><meta charset="utf-8">${OFFSITE_LOCK}<title>£ é</title></head><body>${OFFSITE_LOCK}</body></html>`;
     const want = page.replace(OFFSITE_LOCK, '');
     const bytes = new TextEncoder().encode(page);
-    const read = (chunks: Uint8Array[]) => new Response(unlocked(new ReadableStream({
+    const read = (chunks: Uint8Array<ArrayBuffer>[]) => new Response(unlocked(new ReadableStream({
       start(controller) { for (const c of chunks) controller.enqueue(c); controller.close(); },
     }))).text();
     for (let cut = 1; cut < bytes.length; cut += 1) {

@@ -55,6 +55,32 @@
 // It runs as this ES module, byte for byte, on the Workers runtime of the
 // compatibility date in ops/edge/deploy.sh (t21891). Until then it ran as a
 // rewritten service-worker script with no date, on the 2021 runtime.
+//
+// The type checker reads this file as it reads src/ (checkJs, t29853). The web platform's types
+// come from the DOM library; what the Workers runtime adds to them is named here, so a misspelt
+// binding, fetch option or Response option fails `pnpm run check` instead of production.
+
+/**
+ * The bindings ops/edge/deploy.sh gives every version, and the journey's CHECK_PARENT. Absent in
+ * the tests and in ops/edge/local.mjs, which pass none or only some.
+ * @typedef {object} Env
+ * @property {string} [SENTRY_KEY] the Worker secret that signs error reports (t24883)
+ * @property {string} [EDGE_SOURCE] sha256 of the uploaded source (t25749)
+ * @property {string} [CHECK_PARENT] who may frame the security check, outside production
+ * @property {{ limit(options: { key: string }): Promise<{ success: boolean }> }} [ERROR_REPORTS] the ratelimit binding
+ */
+/**
+ * The context to finish work in after answering. Absent in the tests and in ops/edge/local.mjs.
+ * @typedef {{ waitUntil(promise: Promise<unknown>): void }} Context
+ */
+/** @typedef {Request & { cf?: { clientAcceptEncoding?: string } }} EdgeRequest a request as Cloudflare hands it over */
+/** @typedef {RequestInit & { cf?: { cacheEverything?: boolean, cacheTtlByStatus?: Record<string, number> } }} EdgeFetchInit */
+/** @typedef {ResponseInit & { encodeBody?: 'automatic' | 'manual' }} EdgeResponseInit */
+/** @typedef {CacheStorage & { default?: Cache }} EdgeCaches the Workers Cache API: `default` is this data centre's cache */
+/** @typedef {{ browser: string, edge: number }} CachePolicy a lifetime from cachePolicy() */
+/** @typedef {{ path: string, type: string }} BuiltFile a copy the build made (brotliFile()) and the type of the file it holds */
+/** @typedef {Array<[string, string]>} HeaderList a page's own headers, as a kept copy carries them */
+/** @typedef {(headers: Headers | HeaderList, coding?: string) => Promise<unknown>} Learn */
 
 const ORIGIN = 'https://automancer.uk';
 // Where the published files are fetched from: the Pages site of
@@ -116,7 +142,10 @@ const EDGE_SOURCE = /^sha256:[0-9a-f]{64}$/;
 // emits and what is removed, so a change here changes both.
 export const OFFSITE_LOCK =
   '<style>body>*{display:none!important}body::before{content:"This page is at automancer.uk";display:block;padding:2rem;font:1.25rem/1.5 system-ui,sans-serif}</style>';
-/** `html` with its first OFFSITE_LOCK in the <head> taken out, as unlocked() does to a stream. */
+/**
+ * `html` with its first OFFSITE_LOCK in the <head> taken out, as unlocked() does to a stream.
+ * @param {string} html
+ */
 export function withoutLock(html) {
   const at = html.indexOf(OFFSITE_LOCK);
   const headEnd = html.indexOf('</head>');
@@ -132,6 +161,7 @@ export function withoutLock(html) {
 // 494,045 B for the 32 sitemap pages, and 20,839 → 15,781 B for the home page
 // (measured live, 22 Nov 2026). Pages serves `.br` files as plain bytes, so the
 // type is the one Pages gives the file itself (the same as ops/edge/local.mjs).
+/** @type {Readonly<Record<string, string>>} */
 export const BROTLI_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8',
@@ -145,7 +175,11 @@ export const BROTLI_TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 
-/** The built Brotli copy for a URL path and the type of the file it holds, or null when the build makes none. */
+/**
+ * The built Brotli copy for a URL path and the type of the file it holds, or null when the build makes none.
+ * @param {string} pathname
+ * @returns {BuiltFile | null}
+ */
 export function brotliFile(pathname) {
   if (pathname.includes('//')) return null;
   const file = pathname.endsWith('/') ? `${pathname}index.html` : pathname;
@@ -154,7 +188,11 @@ export function brotliFile(pathname) {
   return type ? { path: `${file}.br`, type } : null;
 }
 
-/** Whether an Accept-Encoding header takes `wanted` (listed without q=0). */
+/**
+ * Whether an Accept-Encoding header takes `wanted` (listed without q=0).
+ * @param {string | null | undefined} acceptEncoding
+ * @param {string} wanted
+ */
 export function acceptsCoding(acceptEncoding, wanted) {
   return (acceptEncoding ?? '').toLowerCase().split(',').some((part) => {
     const [coding, ...params] = part.split(';').map((x) => x.trim());
@@ -163,7 +201,10 @@ export function acceptsCoding(acceptEncoding, wanted) {
   });
 }
 
-/** Whether an Accept-Encoding header takes Brotli (`br` listed without q=0). */
+/**
+ * Whether an Accept-Encoding header takes Brotli (`br` listed without q=0).
+ * @param {string | null | undefined} acceptEncoding
+ */
 export const acceptsBrotli = (acceptEncoding) => acceptsCoding(acceptEncoding, 'br');
 
 // The shared compression dictionary (t26098, RFC 9842). Every page repeats the same frame (about
@@ -183,14 +224,20 @@ export const USE_AS_DICTIONARY = 'match="/*", match-dest=("document")';
 export const DCZ_MAGIC = [0x5e, 0x2a, 0x4d, 0x18, 0x20, 0x00, 0x00, 0x00];
 const DCZ_HEADER_BYTES = DCZ_MAGIC.length + 32;
 
-/** The SHA-256 an Available-Dictionary header names (a structured-field byte sequence), as hex, or null. */
+/**
+ * The SHA-256 an Available-Dictionary header names (a structured-field byte sequence), as hex, or null.
+ * @param {string | null | undefined} header
+ */
 export function availableDictionary(header) {
   const match = /^:([A-Za-z0-9+/]{43}=):$/.exec((header ?? '').trim());
   if (!match) return null;
   return Array.from(atob(match[1]), (c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
 }
 
-/** The dictionary hash a `dcz` body starts with, as hex, or null when it does not start with DCZ_MAGIC. */
+/**
+ * The dictionary hash a `dcz` body starts with, as hex, or null when it does not start with DCZ_MAGIC.
+ * @param {Uint8Array} bytes
+ */
 export function dczDictionary(bytes) {
   if (bytes.length < DCZ_HEADER_BYTES || DCZ_MAGIC.some((b, i) => bytes[i] !== b)) return null;
   return Array.from(bytes.subarray(DCZ_MAGIC.length, DCZ_HEADER_BYTES), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -232,10 +279,17 @@ const LEGACY_REDIRECTS = new Map([
 // Pages, Markdown, JSON and unversioned scripts keep the origin's ten minutes.
 const YEAR = 31536000;
 const DAY = 86400;
+/** @type {CachePolicy} */
 const IMMUTABLE = { browser: `public, max-age=${YEAR}, immutable`, edge: YEAR };
+/** @type {CachePolicy} */
 const DAILY = { browser: `public, max-age=${DAY}, stale-while-revalidate=${7 * DAY}`, edge: DAY };
 
-/** The browser Cache-Control and edge lifetime (seconds) for a URL, or null to keep the origin's. */
+/**
+ * The browser Cache-Control and edge lifetime (seconds) for a URL, or null to keep the origin's.
+ * @param {string} pathname
+ * @param {string} search
+ * @returns {CachePolicy | null}
+ */
 export function cachePolicy(pathname, search) {
   if (pathname.startsWith('/_astro/')) return IMMUTABLE;
   if (pathname === '/assets/js/main.js' && /^\?v=[0-9a-f]{7,40}$/.test(search)) return IMMUTABLE;
@@ -249,6 +303,8 @@ export function cachePolicy(pathname, search) {
  * `pathname` and `search` on the public site. Never `new URL(path, ORIGIN)`: under
  * the standard URL parser a path that starts with `//` (`//services/`) names
  * another host, so the request would leave for `https://services/`.
+ * @param {string} pathname
+ * @param {string} [search]
  */
 export function atOrigin(pathname, search = '') {
   const out = new URL(ORIGIN);
@@ -309,6 +365,7 @@ const REPORT_PAGE = /^\/(?:[a-z0-9-]+\/|(?:field-notes|work)\/[a-z0-9-]+\/|404\.
 const REPORT_SCRIPT = /^\/(?:assets\/js\/main\.js|_astro\/[\w.-]+\.js)$/;
 // Chromium-based and iOS browsers can include other browsers' identifiers.
 // Prefer their own product tokens before checking Chrome and Safari.
+/** @type {Array<[string, RegExp]>} */
 const BROWSER_PRODUCTS = [
   ['Edge', /(?:^| )Edg(?:A|iOS)?\/([1-9]\d{0,2})(?=[. ]|$)/],
   ['Opera', /(?:^| )OPR\/([1-9]\d{0,2})(?=[. ]|$)/],
@@ -319,6 +376,7 @@ const BROWSER_PRODUCTS = [
   ['Safari', /(?:^| )Version\/([1-9]\d{0,2})(?=[. ]|$).* Safari\/\d/],
 ];
 
+/** @param {string | null} userAgent */
 function browserContext(userAgent) {
   if (!userAgent) return;
   for (const [name, pattern] of BROWSER_PRODUCTS) {
@@ -327,17 +385,24 @@ function browserContext(userAgent) {
   }
 }
 
+/** @param {unknown} url */
 function reportPath(url) {
   if (typeof url !== 'string' || !url.startsWith(ORIGIN + '/')) return;
   const path = url.split(/[?#]/, 1)[0].slice(ORIGIN.length);
   if (path.length <= 160) return path;
 }
 
+/** @param {unknown} value */
 function reportNumber(value) {
-  return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
-/** Rebuild the report at the egress boundary, even if browser-side filtering changes. */
+/**
+ * Rebuild the report at the egress boundary, even if browser-side filtering changes.
+ * @param {Record<string, any>} event the page's report: untrusted JSON, every field checked before use
+ * @param {string | undefined} eventId
+ * @param {string | null} userAgent
+ */
 function reportEvent(event, eventId, userAgent) {
   if (!Array.isArray(event.exception?.values)) return null;
   const path = reportPath(event.request?.url);
@@ -383,6 +448,11 @@ function reportEvent(event, eventId, userAgent) {
   };
 }
 
+/**
+ * One line of an envelope as a JSON object, or null. Untrusted: every field is checked before use.
+ * @param {Uint8Array} bytes
+ * @returns {Record<string, any> | null}
+ */
 function envelopeObject(bytes) {
   try {
     const value = JSON.parse(UTF8.decode(bytes));
@@ -392,7 +462,11 @@ function envelopeObject(bytes) {
   }
 }
 
-/** Read one browser exception or the verifier's empty diagnostic. */
+/**
+ * Read one browser exception or the verifier's empty diagnostic.
+ * @param {Uint8Array} bytes
+ * @param {string | null} userAgent
+ */
 function errorEnvelope(bytes, userAgent) {
   const headerEnd = bytes.indexOf(10);
   if (headerEnd === -1) return null;
@@ -438,7 +512,11 @@ function errorEnvelope(bytes, userAgent) {
   return { eventId, type: item.type, payload: encoded };
 }
 
-/** Sign the scrubbed item using the Worker's own key. */
+/**
+ * Sign the scrubbed item using the Worker's own key.
+ * @param {{ eventId: string | undefined, type: string, payload: Uint8Array }} envelope
+ * @param {string} key
+ */
 function signedEnvelope({ eventId, type, payload }, key) {
   const dsn = new URL(ENVELOPE_DSN);
   dsn.username = key;
@@ -451,7 +529,10 @@ function signedEnvelope({ eventId, type, payload }, key) {
   return out;
 }
 
-/** Null if the declared or streamed body is too large. Keep at most 64 KiB of it. */
+/**
+ * Null if the declared or streamed body is too large. Keep at most 64 KiB of it.
+ * @param {Request} request
+ */
 async function readErrorReport(request) {
   if (!request.body) return new Uint8Array(0);
   if (Number(request.headers.get('Content-Length')) > ERROR_REPORT_MAX_BYTES) {
@@ -477,7 +558,11 @@ async function readErrorReport(request) {
   }
 }
 
-/** Pass a page's error report on to Sentry, signed with the Worker's key, or answer why it was refused (ERROR_TUNNEL). */
+/**
+ * Pass a page's error report on to Sentry, signed with the Worker's key, or answer why it was refused (ERROR_TUNNEL).
+ * @param {Request} request
+ * @param {Env | undefined} env
+ */
 async function errorReport(request, env) {
   if (request.method !== 'POST') {
     const res = problem(405, 'Method Not Allowed', 'Error reports are posted here by this site’s pages.', ERROR_TUNNEL);
@@ -537,7 +622,11 @@ async function errorReport(request, env) {
   return new Response(sentry.body, { status: sentry.status, headers: answer });
 }
 
-/** The same `pathname` and `search` on the Pages project the files are fetched from. */
+/**
+ * The same `pathname` and `search` on the Pages project the files are fetched from.
+ * @param {string} pathname
+ * @param {string} [search]
+ */
 export function atPages(pathname, search = '') {
   const out = new URL(`https://${PAGES_HOST}`);
   out.pathname = PAGES_PATH + pathname;
@@ -556,7 +645,12 @@ export function atPages(pathname, search = '') {
 const CACHE_VALIDATORS = ['If-None-Match', 'If-Modified-Since'];
 const PAGES_REQUEST_HEADERS = [...CACHE_VALIDATORS, 'Range', 'If-Range'];
 
-/** The request sent to the Pages project for a visitor's request: its method and PAGES_REQUEST_HEADERS only. */
+/**
+ * The request sent to the Pages project for a visitor's request: its method and PAGES_REQUEST_HEADERS only.
+ * @param {URL | string} url
+ * @param {Request} request
+ * @param {readonly string[]} [names]
+ */
 export function pagesRequest(url, request, names = PAGES_REQUEST_HEADERS) {
   const headers = new Headers();
   for (const name of names) {
@@ -574,15 +668,24 @@ export function pagesRequest(url, request, names = PAGES_REQUEST_HEADERS) {
  * compression dictionary a browser takes as Brotli came from GitHub on every request
  * (cf-cache-status DYNAMIC), and on a quiet site GitHub's own cache, which keeps a file ten
  * minutes at most, had mostly let it go.
+ * @param {CachePolicy | null} policy
+ * @returns {EdgeFetchInit}
  */
 function edgeKept(policy) {
   return policy ? { cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': policy.edge, '300-599': -1 } } } : {};
 }
 
+/** @param {Response} response */
 const isHtml = (response) => (response.headers.get('Content-Type') ?? '').startsWith('text/html');
 
+/**
+ * @param {URL} url
+ * @param {Request} request
+ * @param {CachePolicy | null} policy
+ */
 async function fetchPageFile(url, request, policy) {
   const file = atPages(url.pathname, url.search);
+  /** @type {EdgeFetchInit} */
   const options = {
     redirect: 'manual',
     ...edgeKept(policy),
@@ -603,6 +706,7 @@ async function fetchPageFile(url, request, policy) {
  * A redirect GitHub Pages sent (`/services` → `/services/`) moved back onto the
  * public site, or null when it leaves the Pages project. GitHub names its own
  * address in Location; a visitor must never be sent there.
+ * @param {string | null} location
  */
 export function fromPages(location) {
   if (!location) return null;
@@ -612,13 +716,21 @@ export function fromPages(location) {
   return atOrigin(to.pathname.slice(PAGES_PATH.length) || '/', to.search).toString();
 }
 
-/** The page a legacy URL moved to (including /x.html/index.html or //x.html/), or null. */
+/**
+ * The page a legacy URL moved to (including /x.html/index.html or //x.html/), or null.
+ * @param {string} pathname
+ */
 export function legacyRedirect(pathname) {
   return LEGACY_REDIRECTS.get(pathname.replace(/\/{2,}/g, '/').replace(/\/(?:index\.html)?$/, '')) ?? null;
 }
 
-/** q-value Accept gives a media type: the most specific matching range wins (RFC 9110 §12.5.1). */
+/**
+ * q-value Accept gives a media type: the most specific matching range wins (RFC 9110 §12.5.1).
+ * @param {string} accept
+ * @param {string} type
+ */
 function quality(accept, type) {
+  /** @type {Map<string, number>} */
   const ranges = new Map();
   for (const part of accept.toLowerCase().split(',')) {
     const [range, ...params] = part.split(';').map((x) => x.trim());
@@ -629,6 +741,12 @@ function quality(accept, type) {
   return ranges.get(type) ?? ranges.get(`${major}/*`) ?? ranges.get('*/*') ?? 0;
 }
 
+/**
+ * Whether Accept takes `type` and gives it a higher q-value than `over`.
+ * @param {string | null | undefined} accept
+ * @param {string} type
+ * @param {string} over
+ */
 export function prefers(accept, type, over) {
   if (!accept) return false;
   const want = quality(accept, type);
@@ -639,6 +757,7 @@ export function prefers(accept, type, over) {
  * The Markdown twin path for a page path, or null for file-like paths. Repeated slashes collapse
  * (`//services/` → `/services.md`): the twin is named in Content-Location, where `//services.md`
  * would read as another host.
+ * @param {string} pathname
  */
 export function twinPath(pathname) {
   const path = pathname.replace(/\/{2,}/g, '/');
@@ -648,6 +767,13 @@ export function twinPath(pathname) {
   return `${trimmed}.md`;
 }
 
+/**
+ * An RFC 9457 problem answer.
+ * @param {number} status
+ * @param {string} title
+ * @param {string} detail
+ * @param {string} instance
+ */
 function problem(status, title, detail, instance) {
   return new Response(
     JSON.stringify({ type: 'about:blank', title, status, detail, instance, docs: `${ORIGIN}/developers/` }, null, 2) + '\n',
@@ -655,6 +781,7 @@ function problem(status, title, detail, instance) {
   );
 }
 
+/** @param {string} pathname */
 function markdownNotFound(pathname) {
   const body = `# Not found
 
@@ -667,6 +794,7 @@ There is no page at \`${pathname}\` on automancer.uk.
   return new Response(body, { status: 404, headers: { 'Content-Type': MARKDOWN, Vary: 'Accept' } });
 }
 
+/** @param {Response} response */
 function withVary(response) {
   const out = new Response(response.body, response);
   const vary = out.headers.get('Vary');
@@ -678,9 +806,25 @@ function withVary(response) {
 // Responses whose body is already Brotli (encodeBody: 'manual'). A copy made with
 // `new Response(body, response)` would lose that, and the runtime would compress
 // the compressed bytes again, so these are only ever changed in place.
+/** @type {WeakSet<Response>} */
 const ENCODED = new WeakSet();
 
-/** A mutable copy of a response with SECURITY_HEADERS set on it. */
+/**
+ * A response whose body is already encoded (`Content-Encoding` br or dcz): the runtime sends its
+ * bytes as they are, and secured() changes it in place (ENCODED).
+ * @param {BodyInit | null} body
+ * @param {ResponseInit} init
+ */
+function encodedResponse(body, init) {
+  const out = new Response(body, /** @type {EdgeResponseInit} */ ({ ...init, encodeBody: 'manual' }));
+  ENCODED.add(out);
+  return out;
+}
+
+/**
+ * A mutable copy of a response with SECURITY_HEADERS set on it.
+ * @param {Response} response
+ */
 function secured(response) {
   const out = ENCODED.has(response) ? response : new Response(response.body, response);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) out.headers.set(name, value);
@@ -695,6 +839,7 @@ function secured(response) {
  * An HTML body stream with the first OFFSITE_LOCK in its <head> taken out, as it
  * streams: nothing waits for the whole page. Bodies without one pass through
  * unchanged, so a Worker deployed before the build that adds the lock is safe.
+ * @param {ReadableStream<BufferSource>} body
  */
 export function unlocked(body) {
   const keep = OFFSITE_LOCK.length - 1;
@@ -702,7 +847,7 @@ export function unlocked(body) {
   let searching = true;
   return body
     .pipeThrough(new TextDecoderStream())
-    .pipeThrough(new TransformStream({
+    .pipeThrough(new TransformStream(/** @type {Transformer<string, string>} */ ({
       transform(chunk, controller) {
         if (!searching) return controller.enqueue(chunk);
         const text = carry + chunk;
@@ -725,13 +870,15 @@ export function unlocked(body) {
       flush(controller) {
         if (carry) controller.enqueue(carry);
       },
-    }))
+    })))
     .pipeThrough(new TextEncoderStream());
 }
 
 /**
  * Read the early head to get the current font URL, then replay those bytes and stream the rest.
  * The HTML preload still works if the link is absent or farther into the page.
+ * @param {ReadableStream<Uint8Array>} body
+ * @param {Response} response
  */
 async function withDisplayFontPreload(body, response) {
   const reader = body.getReader();
@@ -754,21 +901,28 @@ async function withDisplayFontPreload(body, response) {
 }
 
 /** The Link header every HTML page gets: discovery links, and the home page's Markdown twin. */
-const pageLinks = (pathname) => PAGE_LINKS + (pathname === '/' ? ', </index.md>; rel="alternate"; type="text/markdown"' : '');
-const fontLink = (href) => `<${href}>; rel=preload; as=font; type="font/woff2"; crossorigin`;
+const pageLinks = (/** @type {string} */ pathname) => PAGE_LINKS + (pathname === '/' ? ', </index.md>; rel="alternate"; type="text/markdown"' : '');
+const fontLink = (/** @type {string} */ href) => `<${href}>; rel=preload; as=font; type="font/woff2"; crossorigin`;
 
-/** The display font preload in the early head of an HTML stream, with the chunks read to find it. */
+/**
+ * The display font preload in the early head of an HTML stream, with the chunks read to find it.
+ * @param {ReadableStreamDefaultReader<Uint8Array>} reader
+ */
 async function displayFont(reader) {
   const decoder = new TextDecoder();
+  /** @type {Uint8Array[]} */
   const chunks = [];
   let remaining = PRELOAD_SCAN_BYTES;
   let prefix = '';
+  /** @type {string | undefined} */
   let href;
   let done = false;
   while (remaining > 0) {
     const next = await reader.read();
-    done = next.done;
-    if (done) break;
+    if (next.done) {
+      done = true;
+      break;
+    }
     chunks.push(next.value);
     const bytes = next.value.subarray(0, remaining);
     remaining -= bytes.length;
@@ -787,6 +941,11 @@ async function displayFont(reader) {
  * or Pages answered anything but 200 or 304. A page's display font preload cannot be read from
  * Brotli here (Workers decompress only gzip and deflate), so for an HTML GET the page itself is
  * fetched alongside and only its early head read, as withDisplayFontPreload does.
+ * @param {Request} request
+ * @param {string} pathname
+ * @param {BuiltFile} file
+ * @param {CachePolicy | null} policy
+ * @param {'br' | 'dcz'} [coding]
  */
 async function brotliCopy(request, pathname, file, policy, coding = 'br') {
   const html = file.type.startsWith('text/html');
@@ -831,15 +990,18 @@ async function brotliCopy(request, pathname, file, policy, coding = 'br') {
   // changes no words. Only these Brotli responses carry it; every other one is compressed as before.
   headers.set('Cache-Control', headers.has('Cache-Control') ? `${headers.get('Cache-Control')}, no-transform` : 'no-transform');
   if (html && res.status === 200) headers.set('Link', pageLinks(pathname) + (href ? `, ${fontLink(href)}` : ''));
-  const out = new Response(res.status === 304 ? null : res.body, { status: res.status, headers, encodeBody: 'manual' });
-  ENCODED.add(out);
-  return out;
+  return encodedResponse(res.status === 304 ? null : res.body, { status: res.status, headers });
 }
 
 /**
  * The page's copy compressed against the release's dictionary (`<page>.dcz`, made by the build
  * beside its `.br`), with the hash of the dictionary it was made with, read from its first bytes
  * and kept in the body. Null when Pages has no such copy or it is not a `dcz` body.
+ * @param {Request} request
+ * @param {string} pathname
+ * @param {BuiltFile} file
+ * @param {CachePolicy | null} policy
+ * @returns {Promise<{ dictionary: string, response: Response & { body: ReadableStream<Uint8Array> } } | null>}
  */
 async function dictionaryCopy(request, pathname, file, policy) {
   const copy = await brotliCopy(request, pathname, { path: file.path.replace(/\.br$/, '.dcz'), type: file.type }, policy, 'dcz');
@@ -848,6 +1010,7 @@ async function dictionaryCopy(request, pathname, file, policy) {
     return null;
   }
   const reader = copy.body.getReader();
+  /** @type {Uint8Array[]} */
   const chunks = [];
   let size = 0;
   while (size < DCZ_HEADER_BYTES) {
@@ -863,6 +1026,7 @@ async function dictionaryCopy(request, pathname, file, policy) {
     reader.cancel().catch(() => {});
     return null;
   }
+  /** @type {ReadableStream<Uint8Array>} */
   const body = new ReadableStream({
     start(controller) {
       controller.enqueue(head);
@@ -876,8 +1040,8 @@ async function dictionaryCopy(request, pathname, file, policy) {
       return reader.cancel(reason);
     },
   });
-  const response = new Response(body, { status: 200, headers: copy.headers, encodeBody: 'manual' });
-  ENCODED.add(response);
+  // Made with a stream, so its body is never null.
+  const response = /** @type {Response & { body: ReadableStream<Uint8Array> }} */ (encodedResponse(body, { status: 200, headers: copy.headers }));
   return { dictionary, response };
 }
 
@@ -931,14 +1095,20 @@ const NOT_KEPT = new Set(['date', 'age', 'expires']);
 /**
  * The cache key a page is kept under, by path alone: Pages serves a page whatever the query. Its
  * copy compressed against the compression dictionary is kept apart (`coding` dcz).
+ * @param {string} pathname
+ * @param {string} [coding]
  */
 export const pageCacheKey = (pathname, coding = 'br') =>
   new Request(atOrigin(`${PAGE_CACHE_PATH}${coding === 'br' ? '' : `-${coding}`}${pathname}`));
 
-/** Whether an If-None-Match header names `etag` (weak comparison, RFC 9110 13.1.2). */
+/**
+ * Whether an If-None-Match header names `etag` (weak comparison, RFC 9110 13.1.2).
+ * @param {string | null} ifNoneMatch
+ * @param {string | null} etag
+ */
 export function namesTag(ifNoneMatch, etag) {
   if (!ifNoneMatch || !etag) return false;
-  const strip = (tag) => tag.trim().replace(/^W\//, '');
+  const strip = (/** @type {string} */ tag) => tag.trim().replace(/^W\//, '');
   return ifNoneMatch.split(',').some((tag) => tag.trim() === '*' || strip(tag) === strip(etag));
 }
 
@@ -954,9 +1124,16 @@ export function namesTag(ifNoneMatch, etag) {
  * the dictionary copy kept for next time, since waiting for GitHub (a median 160 ms from London)
  * costs more than the 12 KB the dictionary saves on most connections. With neither kept, the page
  * is fetched once either way, so the dictionary copy is fetched first and sent when it matches.
+ * @param {Request} request
+ * @param {string} pathname
+ * @param {BuiltFile} file
+ * @param {CachePolicy | null} policy
+ * @param {Context | undefined} ctx
+ * @param {string | null} [dictionary]
+ * @returns {Promise<Response | null>}
  */
 async function keptPage(request, pathname, file, policy, ctx, dictionary = null) {
-  const cache = globalThis.caches?.default;
+  const cache = /** @type {EdgeCaches | undefined} */ (globalThis.caches)?.default;
   if (!cache || typeof ctx?.waitUntil !== 'function') {
     const copy = dictionary ? await dictionaryCopy(request, pathname, file, policy) : null;
     if (copy?.dictionary === dictionary) return copy.response;
@@ -976,7 +1153,9 @@ async function keptPage(request, pathname, file, policy, ctx, dictionary = null)
   // Brotli and dictionary copies can both teach it. A hard reload reads no release, so it teaches
   // without warming (the release's own reload pass, edge-wait.sh --reload, sends one per page).
   // `coding` is the copy whose headers taught it, which warming need not fetch again.
+  /** @type {Promise<void> | null} */
   let warming = null;
+  /** @type {Learn} */
   const learn = (headers, coding = 'br') => noteRelease(cache, headers, release).then((at) => {
     if (at && !reload && !warming) warming = warmRelease(cache, at, { path: pathname, coding }).catch(() => {});
     return warming;
@@ -984,30 +1163,35 @@ async function keptPage(request, pathname, file, policy, ctx, dictionary = null)
   const keepDcz = () => ctx.waitUntil(keepDictionaryPage(cache, dczKey, pathname, file, policy, learn).catch(() => {}));
   // A kept copy is served only while no newer release has been seen here.
   let behind = false;
+  /**
+   * The kept copy's own headers and body, or null when it may not be served.
+   * @param {Response | null | undefined} kept
+   */
   const usable = (kept) => {
     const headers = kept && keptHeaders(kept);
-    if (!headers || !kept.body) return null;
+    const body = kept?.body;
+    if (!headers || !body) return null;
     if (newerRelease(release, releaseOf(headers))) {
       behind = true;
       return null;
     }
-    return headers;
+    return { headers, body };
   };
   if (dictionary && firstKept) {
-    const headers = usable(firstKept);
-    if (headers && firstKept.headers.get(KEPT_DICTIONARY) === dictionary) {
+    const copy = usable(firstKept);
+    if (copy && firstKept.headers.get(KEPT_DICTIONARY) === dictionary) {
       keepDcz();
-      return pageAnswer(request, headers, firstKept.body, 'hit');
+      return pageAnswer(request, copy.headers, copy.body, 'hit');
     }
     firstKept.body?.cancel().catch(() => {});
   }
   const kept = reload ? null : dictionary ? await cache.match(key).catch(() => null) : firstKept;
   if (kept) {
-    const headers = usable(kept);
-    if (headers) {
+    const copy = usable(kept);
+    if (copy) {
       ctx.waitUntil(keepPage(cache, key, pathname, file, policy, learn).catch(() => {}));
       if (dictionary) keepDcz();
-      return pageAnswer(request, headers, kept.body, 'hit');
+      return pageAnswer(request, copy.headers, copy.body, 'hit');
     }
     kept.body?.cancel().catch(() => {});
   }
@@ -1043,17 +1227,27 @@ async function keptPage(request, pathname, file, policy, ctx, dictionary = null)
 // are the same release.
 const RELEASE_SPREAD_MS = 60_000;
 
-/** Whether release date `at` (ms) is a later release than `than`, not the same one dated a second apart. */
+/**
+ * Whether release date `at` (ms) is a later release than `than`, not the same one dated a second apart.
+ * @param {number} at
+ * @param {number} than
+ */
 const newerRelease = (at, than) => at - than > RELEASE_SPREAD_MS;
 
-/** When Pages published the release a page's headers come from (its Last-Modified, ms), or NaN. */
+/**
+ * When Pages published the release a page's headers come from (its Last-Modified, ms), or NaN.
+ * @param {Headers | HeaderList} headers
+ */
 function releaseOf(headers) {
   const list = Array.isArray(headers) ? headers : [...headers];
   const found = list.find(([name]) => name.toLowerCase() === 'last-modified');
   return found ? Date.parse(found[1]) : NaN;
 }
 
-/** The newest release this data centre has fetched a page from (RELEASE_KEY), or 0 when none is kept. */
+/**
+ * The newest release this data centre has fetched a page from (RELEASE_KEY), or 0 when none is kept.
+ * @param {Cache} cache
+ */
 async function knownRelease(cache) {
   const kept = await cache.match(new Request(atOrigin(RELEASE_KEY))).catch(() => null);
   kept?.body?.cancel().catch(() => {});
@@ -1064,6 +1258,9 @@ async function knownRelease(cache) {
 /**
  * Keep the release `headers` were published in as this data centre's newest, when it is newer than
  * `known`. Resolves to that release (ms) when it was newer, or 0.
+ * @param {Cache} cache
+ * @param {Headers | HeaderList} headers
+ * @param {number} known
  */
 async function noteRelease(cache, headers, known) {
   const at = releaseOf(headers);
@@ -1072,7 +1269,7 @@ async function noteRelease(cache, headers, known) {
   return at;
 }
 
-const releaseMark = (at) => new Response('', {
+const releaseMark = (/** @type {number} */ at) => new Response('', {
   headers: { 'Cache-Control': `max-age=${PAGE_CACHE_SECONDS}`, [KEPT_RELEASE]: String(at) },
 });
 
@@ -1106,6 +1303,9 @@ const SITEMAP_INDEX = '/sitemap-index.xml';
 /**
  * Fetch and keep both copies of every sitemap page in this data centre, once per release `at`,
  * but the copy `skip` names (the view that taught the release fetched it already).
+ * @param {Cache} cache
+ * @param {number} at
+ * @param {{ path: string, coding: string }} skip
  */
 async function warmRelease(cache, at, skip) {
   const done = await cache.match(new Request(atOrigin(WARM_KEY))).catch(() => null);
@@ -1130,12 +1330,13 @@ async function warmRelease(cache, at, skip) {
 
 /** The paths of the pages the sitemap on Pages lists on this site (WARM_PAGES at most), or none. */
 export async function sitemapPages() {
-  const locs = async (path) => {
+  const locs = async (/** @type {string} */ path) => {
     const res = await fetch(atPages(path)).catch(() => null);
     if (!res?.ok) {
       res?.body?.cancel().catch(() => {});
       return [];
     }
+    /** @type {string[]} */
     const paths = [];
     for (const [, loc] of (await res.text()).matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)) {
       let url = null;
@@ -1147,12 +1348,17 @@ export async function sitemapPages() {
     return paths;
   };
   const sitemaps = (await locs(SITEMAP_INDEX)).filter((path) => path.endsWith('.xml')).slice(0, 4);
+  /** @type {Set<string>} */
   const pages = new Set();
   for (const sitemap of sitemaps) for (const path of await locs(sitemap)) pages.add(path);
   return [...pages].slice(0, WARM_PAGES);
 }
 
-/** The page's own headers from a kept copy, or null when the copy is too old or unreadable. */
+/**
+ * The page's own headers from a kept copy, or null when the copy is too old or unreadable.
+ * @param {Response} kept
+ * @returns {HeaderList | null}
+ */
 function keptHeaders(kept) {
   const at = Number(kept.headers.get(KEPT_AT));
   if (!(Date.now() - at < PAGE_CACHE_SECONDS * 1000)) return null;
@@ -1164,7 +1370,15 @@ function keptHeaders(kept) {
   }
 }
 
-/** Fetch the page from Pages again and keep it; a page Pages no longer has is dropped. */
+/**
+ * Fetch the page from Pages again and keep it; a page Pages no longer has is dropped.
+ * @param {Cache} cache
+ * @param {Request} key
+ * @param {string} pathname
+ * @param {BuiltFile} file
+ * @param {CachePolicy | null} policy
+ * @param {Learn} learn
+ */
 async function keepPage(cache, key, pathname, file, policy, learn) {
   const fresh = await brotliCopy(new Request(atOrigin(pathname)), pathname, file, policy);
   if (!fresh?.body || fresh.status !== 200) {
@@ -1174,7 +1388,15 @@ async function keepPage(cache, key, pathname, file, policy, learn) {
   return Promise.all([putPage(cache, key, fresh.headers, fresh.body), learn(fresh.headers)]);
 }
 
-/** Fetch the page's dictionary copy from Pages again and keep it with its hash; drop it when Pages has none. */
+/**
+ * Fetch the page's dictionary copy from Pages again and keep it with its hash; drop it when Pages has none.
+ * @param {Cache} cache
+ * @param {Request} key
+ * @param {string} pathname
+ * @param {BuiltFile} file
+ * @param {CachePolicy | null} policy
+ * @param {Learn} learn
+ */
 async function keepDictionaryPage(cache, key, pathname, file, policy, learn) {
   const copy = await dictionaryCopy(new Request(atOrigin(pathname)), pathname, file, policy);
   if (!copy) return cache.delete(key);
@@ -1184,6 +1406,13 @@ async function keepDictionaryPage(cache, key, pathname, file, policy, learn) {
 // Kept as plain bytes with no Content-Encoding, as Pages serves the .br file, so the cache hands
 // back exactly the bytes it was given; the page's headers ride along and are restored on the way
 // out, and a dictionary copy carries the hash of the dictionary it was made with.
+/**
+ * @param {Cache} cache
+ * @param {Request} key
+ * @param {Headers} headers
+ * @param {ReadableStream<Uint8Array>} body
+ * @param {string | null} [dictionary]
+ */
 function putPage(cache, key, headers, body, dictionary = null) {
   const own = [...headers].filter(([name]) => !NOT_KEPT.has(name.toLowerCase()));
   return cache.put(key, new Response(body, {
@@ -1197,22 +1426,24 @@ function putPage(cache, key, headers, body, dictionary = null) {
   }));
 }
 
-/** A page's Brotli bytes as the visitor's request needs them: 200, or 304 when they hold this copy. */
+/**
+ * A page's Brotli bytes as the visitor's request needs them: 200, or 304 when they hold this copy.
+ * @param {Request} request
+ * @param {HeaderList} headerList
+ * @param {ReadableStream<Uint8Array>} body
+ * @param {'hit' | 'miss' | 'reload' | 'release'} state
+ */
 function pageAnswer(request, headerList, body, state) {
   const headers = new Headers(headerList);
   for (const name of NOT_KEPT) headers.delete(name);
   headers.set('Date', new Date().toUTCString());
   headers.set(PAGE_CACHE_HEADER, state);
-  let status = 200;
   if (namesTag(request.headers.get('If-None-Match'), headers.get('ETag'))) {
     body.cancel().catch(() => {});
-    body = null;
-    status = 304;
     headers.delete('Content-Length');
+    return encodedResponse(null, { status: 304, headers });
   }
-  const out = new Response(body, { status, headers, encodeBody: 'manual' });
-  ENCODED.add(out);
-  return out;
+  return encodedResponse(body, { status: 200, headers });
 }
 
 // The contact form's security check, on a host of its own (t27305). Cloudflare's Turnstile script
@@ -1278,14 +1509,19 @@ const CHECK_SCRIPT = `(() => {
   }, true);
 })();`;
 const CHECK_HTML_PARENT = /^https?:\/\/[a-z0-9.-]+(?::\d+)?$/;
+/** @type {Promise<string[]> | null} */
 let checkHashes = null;
 
+/** @param {string} text */
 async function sha256Source(text) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', ENCODE.encode(text)));
   return `'sha256-${btoa(String.fromCharCode(...digest))}'`;
 }
 
-/** The Content-Security-Policy of the security check frame, for a parent at `parent`. */
+/**
+ * The Content-Security-Policy of the security check frame, for a parent at `parent`.
+ * @param {string} parent
+ */
 export async function checkPolicy(parent) {
   checkHashes ??= Promise.all([sha256Source(CHECK_SCRIPT), sha256Source(CHECK_STYLE)]);
   const [script, style] = await checkHashes;
@@ -1304,10 +1540,15 @@ export async function checkPolicy(parent) {
   ].join('; ');
 }
 
-/** The answer on CHECK_HOST: the security check frame at `/`, and nothing else. */
+/**
+ * The answer on CHECK_HOST: the security check frame at `/`, and nothing else.
+ * @param {Request} request
+ * @param {Env} [env]
+ */
 export async function securityCheck(request, env) {
   const url = new URL(request.url);
-  const parent = CHECK_HTML_PARENT.test(env?.CHECK_PARENT ?? '') ? env.CHECK_PARENT : CHECK_PARENT;
+  const asked = env?.CHECK_PARENT;
+  const parent = asked && CHECK_HTML_PARENT.test(asked) ? asked : CHECK_PARENT;
   const headers = new Headers({
     'Strict-Transport-Security': SECURITY_HEADERS['Strict-Transport-Security'],
     'X-Content-Type-Options': 'nosniff',
@@ -1370,13 +1611,19 @@ export const MTA_STS_POLICY = [
   'max_age: 604800',
 ].map((line) => `${line}\r\n`).join('');
 
-/** The TXT record id for MTA_STS_POLICY: the first 32 hex digits of its SHA-256 (RFC 8461 allows 1-32 letters or digits). */
+/**
+ * The TXT record id for MTA_STS_POLICY: the first 32 hex digits of its SHA-256 (RFC 8461 allows 1-32 letters or digits).
+ * @param {string} [policy]
+ */
 export async function mtaStsId(policy = MTA_STS_POLICY) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', ENCODE.encode(policy)));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 32);
 }
 
-/** The answer on MTA_STS_HOST: the policy at MTA_STS_PATH, and nothing else. */
+/**
+ * The answer on MTA_STS_HOST: the policy at MTA_STS_PATH, and nothing else.
+ * @param {Request} request
+ */
 export function mtaStsPolicy(request) {
   const url = new URL(request.url);
   const headers = new Headers({
@@ -1408,29 +1655,39 @@ export function mtaStsPolicy(request) {
 }
 
 export default {
+  /**
+   * @param {EdgeRequest} request
+   * @param {Env} [env]
+   * @param {Context} [ctx]
+   */
   async fetch(request, env, ctx) {
-    if (new URL(request.url).hostname === CHECK_HOST) {
-      const check = await securityCheck(request, env);
-      if (EDGE_SOURCE.test(env?.EDGE_SOURCE ?? '')) check.headers.set(EDGE_SOURCE_HEADER, env.EDGE_SOURCE);
-      return check;
-    }
-    if (new URL(request.url).hostname === MTA_STS_HOST) {
-      const policy = mtaStsPolicy(request);
-      if (EDGE_SOURCE.test(env?.EDGE_SOURCE ?? '')) policy.headers.set(EDGE_SOURCE_HEADER, env.EDGE_SOURCE);
-      return policy;
-    }
-    const out = secured(await respond(request, env, ctx));
-    if (EDGE_SOURCE.test(env?.EDGE_SOURCE ?? '')) out.headers.set(EDGE_SOURCE_HEADER, env.EDGE_SOURCE);
-    return out;
+    const source = env?.EDGE_SOURCE;
+    const named = (/** @type {Response} */ out) => {
+      if (source && EDGE_SOURCE.test(source)) out.headers.set(EDGE_SOURCE_HEADER, source);
+      return out;
+    };
+    if (new URL(request.url).hostname === CHECK_HOST) return named(await securityCheck(request, env));
+    if (new URL(request.url).hostname === MTA_STS_HOST) return named(mtaStsPolicy(request));
+    return named(secured(await respond(request, env, ctx)));
   },
 };
 
-/** `response`, marked for the browser to keep as the compression dictionary when it is one (DICTIONARY_PATH). */
+/**
+ * `response`, marked for the browser to keep as the compression dictionary when it is one (DICTIONARY_PATH).
+ * @param {string} pathname
+ * @param {Response} response
+ */
 function asDictionary(pathname, response) {
   if (DICTIONARY_PATH.test(pathname) && response.status === 200) response.headers.set('Use-As-Dictionary', USE_AS_DICTIONARY);
   return response;
 }
 
+/**
+ * @param {EdgeRequest} request
+ * @param {Env | undefined} env
+ * @param {Context | undefined} ctx
+ * @returns {Promise<Response>}
+ */
 async function respond(request, env, ctx) {
   const url = new URL(request.url);
   if (ALIASES.has(url.hostname)) return Response.redirect(atOrigin(url.pathname, url.search).toString(), 301);

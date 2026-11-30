@@ -30,6 +30,7 @@ for (let round = 0; round < rounds; round += 1) {
     const url = new URL(path, base).href;
     const stored = i === 0 ? page.waitForResponse((r) => r.url().includes('/_dictionary/'), { timeout: 15_000 }) : null;
     const res = await page.goto(url, { waitUntil: 'load' });
+    if (!res) throw new Error(`no response for ${url}`);
     if (stored) await (await stored).finished();
     // Chromium stores the dictionary a moment after it arrives.
     await page.waitForTimeout(i === 0 ? 1000 : 300);

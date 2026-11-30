@@ -30,14 +30,20 @@ const running = () =>
     .filter((a) => a.playState === 'running')
     .map((a) => {
       const props = new Set();
-      for (const k of a.effect?.getKeyframes?.() ?? []) for (const p of Object.keys(k)) props.add(p);
+      for (const k of /** @type {KeyframeEffect | null} */ (a.effect)?.getKeyframes?.() ?? []) for (const p of Object.keys(k)) props.add(p);
       ['offset', 'easing', 'composite', 'computedOffset'].forEach((p) => props.delete(p));
-      return [...props].sort().join('+');
+      return [...props].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)).join('+');
     });
 
+/** @param {number[]} xs */
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 
 const browser = await chromium.launch();
+/**
+ * @typedef {{ mainThreadMsPerS: number, layoutsPerS: number, styleRecalcsPerS: number, running: number,
+ *   mainThreadAnimations: number, properties: string[] }} Round
+ */
+/** @type {Record<string, Round[]>} */
 const results = {};
 for (let round = 0; round < rounds; round++) {
   for (const path of paths) {
