@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { brotliCompressSync, brotliDecompressSync, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import worker, { CHECK_HOST, CHECK_PARENT, CHECK_SITE_KEY, TURNSTILE_SCRIPT, DCZ_MAGIC, EDGE_SOURCE_HEADER, ERROR_TUNNEL, OFFSITE_LOCK, PAGE_CACHE_HEADER, PAGE_CACHE_SECONDS, SENTRY_INGEST, SENTRY_PROJECT, acceptsBrotli, acceptsCoding, atOrigin, availableDictionary, atPages, brotliFile, cachePolicy, dczDictionary, fromPages, legacyRedirect, namesTag, pageCacheKey, unlocked } from '../ops/edge/worker.js';
+import worker, { MTA_STS_HOST, MTA_STS_PATH, MTA_STS_POLICY, mtaStsId, CHECK_HOST, CHECK_PARENT, CHECK_SITE_KEY, TURNSTILE_SCRIPT, DCZ_MAGIC, EDGE_SOURCE_HEADER, ERROR_TUNNEL, OFFSITE_LOCK, PAGE_CACHE_HEADER, PAGE_CACHE_SECONDS, SENTRY_INGEST, SENTRY_PROJECT, acceptsBrotli, acceptsCoding, atOrigin, availableDictionary, atPages, brotliFile, cachePolicy, dczDictionary, fromPages, legacyRedirect, namesTag, pageCacheKey, unlocked } from '../ops/edge/worker.js';
 import { DIST, allHtmlFiles, contentPages } from './support/dist';
 import { SECURITY_CHECK_URL, TURNSTILE_SITE_KEY } from '../src/config/site';
 
@@ -1213,6 +1213,88 @@ describe('security check frame (t27305)', () => {
   it('names the source it runs from, as every other response does', async () => {
     const source = `sha256:${'a'.repeat(64)}`;
     const res = await check('/', {}, { EDGE_SOURCE: source });
+    expect(res.headers.get(EDGE_SOURCE_HEADER)).toBe(source);
+  });
+});
+
+describe('MTA-STS policy host (t29449)', () => {
+  const ask = (path = MTA_STS_PATH, init: RequestInit = {}, env: Record<string, string> = {}) =>
+    worker.fetch(new Request(`https://${MTA_STS_HOST}${path}`, init), env) as Promise<Response>;
+  /** The policy's fields as RFC 8461 section 3.2 reads them: each key's values, in order. */
+  const fields = (text: string) => {
+    const out = new Map<string, string[]>();
+    for (const line of text.split(/\r?\n/).filter(Boolean)) {
+      const match = /^([A-Za-z0-9_]+):[ \t]*(\S+)$/.exec(line);
+      expect(match, line).not.toBeNull();
+      out.set(match![1]!, [...(out.get(match![1]!) ?? []), match![2]!]);
+    }
+    return out;
+  };
+  // Google Workspace's MX hosts for automancer.uk (dig MX automancer.uk, 30 Nov 2026).
+  const LIVE_MX = ['aspmx.l.google.com', 'alt1.aspmx.l.google.com', 'alt2.aspmx.l.google.com', 'alt3.aspmx.l.google.com', 'alt4.aspmx.l.google.com'];
+  /** RFC 8461 section 4.1: a pattern is the name itself, or `*.` standing for exactly one leftmost label. */
+  const matches = (pattern: string, host: string) =>
+    pattern.startsWith('*.') ? host.slice(host.indexOf('.') + 1) === pattern.slice(2) && host.indexOf('.') > 0 : host === pattern;
+
+  beforeEach(() => {
+    // The policy is answered by the Worker alone: nothing is fetched from Pages or anywhere else.
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('the MTA-STS host fetched something'))));
+  });
+
+  it('serves a policy every sender can parse, covering every MX of automancer.uk', async () => {
+    const res = await ask();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+    expect(res.headers.get('Location')).toBeNull();
+    const text = await res.text();
+    expect(text).toBe(MTA_STS_POLICY);
+    expect(text.startsWith('version: STSv1\r\n')).toBe(true);
+    const policy = fields(text);
+    for (const key of ['version', 'mode', 'max_age']) expect(policy.get(key), key).toHaveLength(1);
+    expect(['testing', 'enforce']).toContain(policy.get('mode')![0]);
+    const maxAge = Number(policy.get('max_age')![0]);
+    expect(maxAge).toBeGreaterThanOrEqual(86_400);
+    expect(maxAge).toBeLessThanOrEqual(31_557_600);
+    const mx = policy.get('mx') ?? [];
+    for (const host of LIVE_MX) expect(mx.some((pattern) => matches(pattern, host)), host).toBe(true);
+    // Every pattern is a Google mail host, so no other server's certificate can stand in for one.
+    for (const pattern of mx) expect(pattern, pattern).toMatch(/^(\*\.)?[a-z0-9.-]+\.google\.com$/);
+    expect(new TextEncoder().encode(text).length).toBeLessThan(64 * 1024);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('derives the DNS id from the policy text, so a changed policy needs a new id', async () => {
+    const id = await mtaStsId();
+    expect(id).toMatch(/^[0-9a-f]{32}$/);
+    expect(id).toBe(createHash('sha256').update(MTA_STS_POLICY).digest('hex').slice(0, 32));
+    expect(await mtaStsId(MTA_STS_POLICY.replace('mode: testing', 'mode: enforce'))).not.toBe(id);
+  });
+
+  it('serves nothing else, and never redirects the policy', async () => {
+    for (const path of ['/', '/index.html', '/.well-known/mta-sts.txt/', '/.well-known/security.txt', '/_errors']) {
+      const res = await ask(path);
+      expect(res.status, path).toBe(404);
+      expect(res.headers.get('Content-Security-Policy'), path).toBe("default-src 'none'; frame-ancestors 'none'");
+      expect(await res.text(), path).toBe('Not found\n');
+    }
+    const post = await ask(MTA_STS_PATH, { method: 'POST', body: 'x' });
+    expect(post.status).toBe(405);
+    expect(post.headers.get('Allow')).toBe('GET, HEAD');
+    const head = await ask(MTA_STS_PATH, { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe('');
+    const plain = await worker.fetch(new Request(`http://${MTA_STS_HOST}${MTA_STS_PATH}`), {}) as Response;
+    expect(plain.status).toBe(301);
+    expect(plain.headers.get('Location')).toBe(`https://${MTA_STS_HOST}${MTA_STS_PATH}`);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('is never kept by a cache, and names the source it runs from', async () => {
+    const source = `sha256:${'b'.repeat(64)}`;
+    const res = await ask(MTA_STS_PATH, {}, { EDGE_SOURCE: source });
+    expect(res.headers.get('Cache-Control')).toBe('no-cache');
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.headers.get('Strict-Transport-Security')).toMatch(/^max-age=\d+/);
     expect(res.headers.get(EDGE_SOURCE_HEADER)).toBe(source);
   });
 });

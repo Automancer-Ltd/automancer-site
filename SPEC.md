@@ -118,6 +118,12 @@ Provide a truthful public front door for Automancer. Give people and machines th
 - State: built
 - Shaped by: Cloudflare DNS for `automancer.co.uk` (records and undo in `docs/DEPLOYMENT.md`) and `ops/verify-production.sh` (`NO_MAIL_DOMAINS`).
 
+### Mail to the site domain must use TLS
+
+- What it does: `automancer.uk` is also the business mail domain, and every contact-form enquiry reaches it by email. It publishes an MTA-STS policy, served by the edge Worker on `mta-sts.automancer.uk`, and a TLS report address, so sending servers that honour MTA-STS learn that mail must go over TLS to Google's verified MX hosts and report what they find (t29449). The policy starts in `testing` mode (reports only); `enforce` follows once two weeks of reports are clean. The production verifier reads the policy, its DNS id, the live MX and the report address after every deploy.
+- State: built (testing mode)
+- Shaped by: `MTA_STS_POLICY` and `mtaStsPolicy()` in `ops/edge/worker.js`, Cloudflare DNS for `automancer.uk` (records and undo in `docs/DEPLOYMENT.md`) and `ops/verify-production.sh` (`check_mail_tls`).
+
 ### Only the CAs in use may issue certificates
 
 - What it does: `automancer.uk` and `automancer.co.uk` publish DNSSEC-signed CAA naming only the certificate authorities Cloudflare issues their certificates from (Let's Encrypt, Google Trust Services, SSL.com; Cloudflare's DNS adds its own DigiCert and Sectigo entries). Before t25293 any public CA could issue for either domain or any name under it. The production verifier reads both back after every deploy and fails on a missing, unsigned or widened set.
