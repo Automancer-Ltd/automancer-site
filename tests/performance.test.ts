@@ -39,8 +39,11 @@ import { DIST, measureAllPages } from './support/perf';
  * Re-measured 2026-11-25 (t26489): 162,421 B, now /developers/ (166,964 B before). main.js became
  * src/scripts/main.ts in the one page-load module, minified: every page's script went from 14,211 B
  * in two files to 9,948 B in one, and the module's comment left the HTML (−401 B a page).
+ * Re-measured 2026-11-30 (t29908): 168,948 B, the care-provider case study again (162,421 B before).
+ * A case study and /services/ end with the field notes written from that work: the note cards
+ * (about 1.8 KB) and their styles (src/styles/note-rows.css, inline, about 3.4 KB minified).
  */
-const LAYOUT_MEASURED = 162421;
+const LAYOUT_MEASURED = 168948;
 
 /**
  * Layout pages that genuinely need more than the default, each with its own

@@ -6,13 +6,15 @@ import Bead from '../../components/Bead.astro';
 import SpectrumGlow from '../../components/SpectrumGlow.astro';
 import JsonLd from '../../components/JsonLd.astro';
 import ArticleContents from '../../components/ArticleContents.astro';
+import NoteCards from '../../components/NoteCards.astro';
 import { articleNode } from '../../data/jsonld';
 import { noteByline } from '../../data/byline';
 import { getCollection, render } from 'astro:content';
 import { formatGBP, serviceById } from '../../data/business';
 import { contactHref } from '../../data/enquiry';
 import { cardAlt, cardPath, fieldNoteCard } from '../../data/share-cards';
-import { getNotes } from '../../data/site-content';
+import { getNotes, getStudies } from '../../data/site-content';
+import { studiesCitedBy } from '../../data/note-links';
 import { relatedNotes } from '../../data/related-notes';
 import { noteTopic, topicHref } from '../../data/note-topics';
 
@@ -37,19 +39,19 @@ const topicLink = topicHref(topic);
 
 const fmt = (dt: Date) =>
   dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-const short = (dt: Date) =>
-  dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
 // The notes this one offers next: same subject first (src/data/related-notes.ts).
 const asRelatable = (n: typeof entry) => ({ id: n.id, topic: noteTopic(n.data), tags: n.data.tags, date: n.data.date, note: n });
 const published = (await getNotes()).map(asRelatable);
 const next = relatedNotes(asRelatable(entry), published).map((r) => r.note);
+// The case studies it links to, named in its BlogPosting (src/data/note-links.ts, t29908).
+const cites = studiesCitedBy(entry.body ?? '', await getStudies()).map((s) => ({ path: `/work/${s.id}/`, title: s.data.title }));
 ---
 
 <BaseLayout title={d.title} description={d.description} ogType="article" image={card} imageAlt={cardAlt(fieldNoteCard(entry))} markdown={`/field-notes/${entry.id}.md`} reviewedBy={d.author}>
   <Fragment slot="head">
     <JsonLd
-      nodes={[articleNode({ path: Astro.url.pathname, title: d.title, description: d.description, date: d.date, author: d.author, body: entry.body, image: card })]}
+      nodes={[articleNode({ path: Astro.url.pathname, title: d.title, description: d.description, date: d.date, author: d.author, body: entry.body, image: card, cites })]}
     />
   </Fragment>
 
@@ -93,21 +95,7 @@ const next = relatedNotes(asRelatable(entry), published).map((r) => r.note);
           Navigation, not the note's words: it changes no page date (data-page-words).
           The "All field notes" link stays outside it, after the byline, as it always was. */}
       <div class="wrap read-next-wrap">
-        <nav class="read-next" aria-label="Keep reading" data-read-next data-page-words="skip">
-          <h2 class="read-next__title">Keep reading</h2>
-          <div class="note-list">
-            {next.map((n) => (
-              <a href={`/field-notes/${n.id}/`} class="note-row note-row--compact">
-                <div class="note-row__head">
-                  <h3 class="note-row__title">{n.data.title}</h3>
-                  <span class="note-row__meta">{short(n.data.date)} · {noteTopic(n.data)}</span>
-                </div>
-                <p class="note-row__sum">{n.data.summary ?? n.data.description}</p>
-                <span class="note-row__line" aria-hidden="true"></span>
-              </a>
-            ))}
-          </div>
-        </nav>
+        <NoteCards title="Keep reading" notes={next} marker="read-next" />
         <a href="/field-notes/" class="arrow-link read-next__all">All field notes <span class="btn__arrow">→</span></a>
       </div>
     </section>
@@ -152,14 +140,4 @@ const next = relatedNotes(asRelatable(entry), published).map((r) => r.note);
 .page-hero.page-hero--article { padding-top: clamp(7.5rem, 10vw, 8.5rem); padding-bottom: clamp(1.25rem, 3vw, 2.5rem); }
 .section.article-body { padding-top: clamp(1.5rem, 4vw, 3.5rem); }
 
-/* "Keep reading" at the end of a field note: the next notes on its subject
-   (src/data/related-notes.ts), in the index's row style; on a laptop its cards, three to a row
-   across the page (note-rows.css), once the note and its contents rail have ended. */
-.read-next { margin-top: clamp(3.5rem, 7vw, 5.5rem); }
-.read-next__title { font-size: var(--t-3); letter-spacing: -0.03em; margin-bottom: var(--sp-6); }
-.note-row--compact { padding-block: clamp(1.25rem, 2.5vw, 1.75rem); }
-.note-row--compact .note-row__title { font-size: var(--t-1); line-height: 1.3; text-wrap: balance; }
-@media (width < 64rem) { .note-row--compact .note-row__title { max-width: 30ch; } }
-.note-row--compact .note-row__sum { margin-top: var(--sp-2); font-size: .95rem; }
-.read-next__all { margin-top: var(--sp-8); }
 </style>

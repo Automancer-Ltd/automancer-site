@@ -7,7 +7,7 @@ It does not outrank anything: `VISION.md` is authority 0 and `SPEC.md` describes
 When this file and `SPEC.md` disagree about what exists, `SPEC.md` and the code are right and this
 file is out of date.
 
-Last updated: 29 November 2026 (a field note's contents end with the note; Keep reading as cards, t29168).
+Last updated: 30 November 2026 (case studies and /services/ lead to the field notes written from them, t29908).
 
 ## Where the site stands against the vision
 
@@ -125,6 +125,52 @@ The former cache and release-note slices shipped in PRs #164 and #165 respective
 "gap above a field note's first paragraph on phones" slice is dropped from the list: t22126
 measured every note's opening line already on a 390×844 phone's first screen (17 of 17), so the
 gap is a spacing taste call, not lost content.
+
+## Slice: buyer pages lead to the field notes written from them (30 November 2026, t29908)
+
+Fifteen of the 19 field notes link to the case study they were written from, yet no case study and
+not /services/ linked a single note: a buyer who had read the work, or compared the prices, could
+reach the notes that answer their next question only through the menu. Search Console (1 Sep to
+29 Nov) shows where people arrive: after home and About, the case studies take the most
+impressions (the debiaser study 170, the care provider 53).
+
+- Each case study ends with "Field notes from this work": the notes whose own words link to it,
+  most links first, then newest, the first three as the Keep reading cards (one row on a laptop,
+  the index's rows on a phone). /services/ ends its questions with "Field notes on these services":
+  the notes that name the offers by their published names at least twice, a note whose title names
+  one first ("Workflow Sprint or Custom Build", then "The under-£1,000 automation" and "What does an
+  AI agent actually cost?"). Both are navigation (`data-page-words="skip"`): no page's words,
+  twin or date change. `src/data/note-links.ts` ranks; `src/components/NoteCards.astro` draws the
+  cards for these and a note's Keep reading (whose pages compare the same as before).
+- Machines get the same links both ways: `/api/case-studies.json` `fieldNotes` (every citing note,
+  in the page's order), `/api/field-notes.json` `caseStudies`, and `citation` on each citing
+  note's BlogPosting (the study's own headline and url). Contract: 279 kept, 7 fields added.
+- Links from buyer pages to notes: 0 before, 13 after (10 on the four studies, 3 on /services/);
+  10 of the 19 notes are now one click from a study or the price list, and all 15 citing notes are
+  in the API.
+- Found on the way: a case study's own title size (`.case-opening .page-hero__title`) had lost to
+  the compact hero's rule since t25360 only because the bundle put the page's `<style>` first.
+  Adding a stylesheet to the page reordered the bundle and woke it (titles 4-6 px taller in
+  compare). The dead rule is gone and pages import `note-rows.css` themselves.
+- Proof: `tests/note-links.test.ts` reads the built pages (a note is "from this work" only if its
+  page links to the study); 29 of its 30 tests fail on main's build. Journey: `a case study and the
+  price list lead to the field notes on them (t29908)` at both widths. Compare: 11 of 68 views
+  differ, the four studies and /services/ at both widths below the last unchanged section, and
+  /developers/ at 1280 with 0 pixels changed (its field list names the new fields).
+- Page weight: the care-provider study is the heaviest layout page at 168,948 B (162,421 B
+  before): the cards and `note-rows.css` inline. The budget is re-measured in
+  `tests/performance.test.ts`.
+- Undo: revert the merge. The new API fields are promised once released: keep them (or list them
+  in `DEPRECATIONS`) and revert the rest.
+
+Next for this thread: (1) The home page still leads to no note; its "What we do" rows could each
+lead to the notes on that kind of work, if a rule as plain as these exists (the notes do not link
+to the home page). (2) The four notes that cite no study (AI hype, backup evidence, how agents
+decide, five signs) are reached only from the index and Keep reading. (3) WebKit: running the
+journey on an iPhone-sized WebKit project mostly fails on harness assumptions (project names
+`mobile`/`desktop`, `clipboard-write`, Playwright's injected screenshot style refused by the CSP);
+the one product question left is the home headline's height while Syne loads (WebKit on Linux
+draws the fallback 88 px taller at 1280; check on a real Mac or iPhone before acting).
 
 ## Frontend slice: the end of a field note, its contents gone and Keep reading as cards (29 November 2026, t29168)
 

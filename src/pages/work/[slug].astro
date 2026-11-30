@@ -1,16 +1,20 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/note-rows.css';
 import '../../styles/prose.css';
 import '../../styles/stat-band.css';
 import '../../styles/case-cards.css';
 import SpectrumGlow from '../../components/SpectrumGlow.astro';
 import ArticleContents from '../../components/ArticleContents.astro';
+import NoteCards from '../../components/NoteCards.astro';
 import { getCollection, render } from 'astro:content';
 import { formatGBP, serviceById } from '../../data/business';
 import { contactHref } from '../../data/enquiry';
 import { caseStudyCard, cardAlt, cardPath } from '../../data/share-cards';
 import { caseStudyNode } from '../../data/jsonld';
 import { SOURCES_ANCHOR, SOURCES_INTRO, evidenceAnchor, evidenceRows } from '../../data/claims';
+import { getNotes } from '../../data/site-content';
+import { NOTES_SHOWN, notesCitingStudy } from '../../data/note-links';
 
 const auditFrom = formatGBP(serviceById('automation-opportunity-audit').priceFrom);
 
@@ -44,6 +48,10 @@ const notes = [d.anonymised && 'anonymised', d.status].filter((n): n is string =
 // numbers come from" (t23334); its fragment is named after its first claim, so a link from another
 // page (a field note, a case card) keeps landing on it when the band is reordered (t23577).
 const sourced = evidenceRows(d);
+// The field notes that link to this study, most links first (src/data/note-links.ts, t29908).
+const fromThisWork = notesCitingStudy(entry.id, (await getNotes()).map((n) => ({ id: n.id, date: n.data.date, body: n.body ?? '', note: n })))
+  .slice(0, NOTES_SHOWN)
+  .map((r) => r.note);
 ---
 
 <BaseLayout
@@ -130,9 +138,12 @@ const sourced = evidenceRows(d);
       </section>
     )}
 
-    <!-- Next + CTA -->
+    <!-- The notes written from this work, then the next study + CTA -->
     <section class="section on-near">
       <div class="wrap">
+        <div class="case-notes">
+          <NoteCards title="Field notes from this work" notes={fromThisWork} marker="note-links" />
+        </div>
         <div class="rule--spectral" style="margin-bottom: clamp(2.5rem,5vw,4rem)"></div>
         <div style="display:flex; flex-wrap:wrap; gap:var(--sp-8); justify-content:space-between; align-items:flex-end;">
           <div style="max-width: 40ch;">
@@ -162,10 +173,11 @@ const sourced = evidenceRows(d);
 </BaseLayout>
 
 <style is:global>
+/* The notes from this work open the section; the next study follows under the rule. */
+.case-notes .read-next { margin-block: 0 clamp(3rem, 6vw, 4.5rem); }
 .case-opening .eyebrow--case { margin-block-end: var(--sp-4); }
-.case-opening .page-hero__title {
-  font-size: clamp(1.75rem, 1.125rem + 3.5vw, 3.25rem);
-}
+/* The title takes the compact hero's size (global.css). A size set here once lost to that rule
+   only by the order the build happened to put them in, so it is gone (t29908). */
 .case-opening .page-hero__sub { line-height: 1.55; }
 .case-opening__client {
   max-inline-size: 54ch;
