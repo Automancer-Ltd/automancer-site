@@ -888,6 +888,41 @@ test('a refused or failed send keeps the enquiry and never shows an error code',
   expect(draft).not.toContain('journey-token');
 });
 
+// The browser's own email check passes `name@gmail`, a missing ".com". The intake endpoint refuses
+// it with a 400 ("email is not a valid address", checked live on 30 Nov 2026), and the page used to
+// answer "Something in the form needs a second look." with no box marked and no email route (t29520).
+test('a reply address without its ending is marked before Send, and a field the endpoint refuses is marked too', async ({ page }) => {
+  const posted = await stubIntake(page, { status: 400, body: { ok: false, error: 'email is not a valid address' } });
+  await page.goto('/contact/');
+  await page.locator('#name').fill(ENQUIRY.name);
+  const replyAddress = page.locator('#email');
+  await replyAddress.fill('journey-visitor@example');
+  await page.locator('#time-sink').fill(ENQUIRY.time_sink);
+  const send = page.getByRole('button', { name: 'Send it to Waseem' });
+  const error = page.locator('#form-error');
+  await send.click();
+  await expect(error).toHaveText('Please add a valid email so Waseem can reply.');
+  await expect(replyAddress).toBeFocused();
+  await expect(replyAddress).toHaveAttribute('aria-invalid', 'true');
+  expect(posted, 'an address the endpoint refuses was sent, spending the security check').toHaveLength(0);
+
+  // An address this page passes but the endpoint refuses is marked the same way, kept and editable.
+  await replyAddress.fill(ENQUIRY.email);
+  await send.click();
+  await expect(error).toHaveText('Please add a valid email so Waseem can reply.');
+  await expect(replyAddress).toHaveAttribute('aria-invalid', 'true');
+  await expect(replyAddress).toBeEditable();
+  await expect(page.locator('#time-sink')).toHaveValue(ENQUIRY.time_sink);
+  expect(posted).toHaveLength(1);
+
+  // A refusal that names no field leaves nothing to correct, so the email route opens.
+  await page.unroute(ENDPOINT_URL);
+  await stubIntake(page, { status: 400, body: { ok: false, error: 'body must be a JSON object' } });
+  await send.click();
+  await expect(error).toHaveText('Something in the form needs a second look.');
+  await expect(page.locator('#form-recovery').getByRole('link', { name: business.email })).toBeVisible();
+});
+
 test('a blocked security check offers a draft even when the clipboard is denied', async ({ page }) => {
   const posted = await stubIntake(page, { status: 200, body: { ok: true } });
   await page.route('**/challenges.cloudflare.com/**', (route) => route.abort('blockedbyclient'));

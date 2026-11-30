@@ -33,6 +33,9 @@ picked and named above the first field.
 - `Send retries a failed security check and submits the preserved enquiry once`.
 - `a refused or failed send keeps the enquiry and never shows an error code` and
   `a blocked security check offers a draft even when the clipboard is denied`.
+- `a reply address without its ending is marked before Send, and a field the endpoint refuses is
+  marked too` (t29520): `name@example` never reaches the endpoint, a 400 naming a field marks that
+  box with the draft kept, and a 400 naming none opens the email route.
 - `with JavaScript off` › `offers email where the contact form would have been`.
 - Vitest: `tests/contact-errors.test.ts` (no raw API code reaches the page) and
   `tests/enquiry-contract.test.ts` (the form matches `/api/enquiry.json`).

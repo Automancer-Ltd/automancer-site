@@ -74,6 +74,14 @@ export const FIELD_LIMITS = {
 } as const;
 
 /**
+ * The reply address the intake endpoint accepts, mirrored from its validation (isValidEmail in
+ * automancer-api convex/leadIntake.ts): one @, no spaces, and a dotted domain whose last part has
+ * two or more characters. A browser's own email check passes `jane@gmail`, a missing ".com" the
+ * endpoint refuses with a 400, so the form checks this shape before it sends (t29520).
+ */
+export const REPLY_ADDRESS_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/**
  * Cloudflare Turnstile site key for the contact form widget
  * (widget "automancer.uk lead form" in the Automancer Cloudflare account, managed mode,
  * domain automancer.uk).

@@ -22,7 +22,9 @@
  * Astro bundles this module into the page itself (it imports nothing at run time), and its CSP
  * hash is added to the page's policy, as before.
  */
-import { ENDPOINT_URL, FIELD_LIMITS, LEAD_ERROR_COPY, LEAD_ERROR_FALLBACK, SECURITY_CHECK_URL } from '../config/site';
+import {
+  ENDPOINT_URL, FIELD_LIMITS, LEAD_ERROR_COPY, LEAD_ERROR_FALLBACK, REPLY_ADDRESS_SHAPE, SECURITY_CHECK_URL,
+} from '../config/site';
 
 /** What contact.astro writes into the form's data-enquiry attribute. */
 export interface EnquiryPageData {
@@ -62,12 +64,25 @@ interface ApiAnswer {
 }
 
 const SECURITY_CHECK_COPY = 'The security check could not load.';
+const NAME_MISSING = 'Please add your name.';
+const EMAIL_INVALID = 'Please add a valid email so Waseem can reply.';
+const TIME_SINK_MISSING = 'Tell us what’s eating your week — even a sentence helps.';
+const COMPANY_TOO_LONG = `Business name is a bit long — under ${FIELD_LIMITS.company} characters, please.`;
 const SEND_LABEL = 'Send it to Waseem';
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
   if (!el) throw new Error(`#${id} is missing from /contact/`);
   return el as T;
+}
+
+/**
+ * The field a 400 from the intake endpoint refused, or null. Its validation errors open with the
+ * field they are about ("email is not a valid address", "name is required"): the words are only
+ * read to choose the field, never shown, so the visitor sees our own copy beside the right box.
+ */
+function refusedField(answer: ApiAnswer): string | null {
+  return typeof answer.error === 'string' ? (/^(name|email|company|message) /.exec(answer.error)?.[1] ?? null) : null;
 }
 
 /** Only our own error copy, even when the API sends an unknown code or none. */
@@ -349,12 +364,13 @@ function start(form: HTMLFormElement): void {
 
     // Client-side validation mirroring the endpoint's limits.
     const limits = FIELD_LIMITS;
-    if (!name) return failField(nameEl, 'Please add your name.');
+    if (!name) return failField(nameEl, NAME_MISSING);
     if (name.length > limits.name) return failField(nameEl, `Name is a bit long — keep it under ${limits.name} characters.`);
-    if (!email || emailEl.validity.typeMismatch) return failField(emailEl, 'Please add a valid email so Waseem can reply.');
+    // The browser's own check passes `jane@gmail`; the endpoint refuses it, so check its shape too.
+    if (!email || emailEl.validity.typeMismatch || !REPLY_ADDRESS_SHAPE.test(email)) return failField(emailEl, EMAIL_INVALID);
     if (email.length > limits.email) return failField(emailEl, 'That email looks too long to be right.');
-    if (!timeSink) return failField(timeSinkEl, 'Tell us what’s eating your week — even a sentence helps.');
-    if (company.length > limits.company) return failField(companyEl, `Business name is a bit long — under ${limits.company} characters, please.`);
+    if (!timeSink) return failField(timeSinkEl, TIME_SINK_MISSING);
+    if (company.length > limits.company) return failField(companyEl, COMPANY_TOO_LONG);
     if (message.length > limits.message) {
       return failField(null, `Your message is over the ${limits.message}-character limit across the message, team size and extra boxes. Please shorten any of them.`);
     }
@@ -416,7 +432,15 @@ function start(form: HTMLFormElement): void {
       }
 
       if (res.status === 400) {
-        showError(copyFor(await answerOf(res), 'Something in the form needs a second look.'));
+        // The endpoint refused a field this page let through: mark that box, as our own check does.
+        // A refusal that names no field leaves the visitor nothing to correct, so offer email too.
+        const answer = await answerOf(res);
+        const refused = refusedField(answer);
+        if (refused === 'name') failField(nameEl, NAME_MISSING);
+        else if (refused === 'email') failField(emailEl, EMAIL_INVALID);
+        else if (refused === 'company') failField(companyEl, COMPANY_TOO_LONG);
+        else if (refused === 'message') failField(timeSinkEl, TIME_SINK_MISSING);
+        else showDeliveryError(copyFor(answer, 'Something in the form needs a second look.'));
       } else if (res.status === 403) {
         const answer = await answerOf(res);
         // A bad token and a bad server secret can both be 403. Offer email after a repeat.
