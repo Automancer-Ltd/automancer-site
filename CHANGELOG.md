@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.11.30.2 — 30 November 2026
+
+Sending an enquiry is clearer when the email address is missing its ending: the form marks the field that needs attention before sending.
+
+
 ## v2026.11.30.1 — 30 November 2026
 
 Business email has added protection against in-transit tampering, with monitoring for delivery security issues.
