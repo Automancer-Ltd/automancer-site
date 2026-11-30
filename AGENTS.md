@@ -203,7 +203,9 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   on a touch screen for a link kept on screen half a second (t24026). Reading warms up to three
   destinations per view, excluding the footer and header logo. Opening the mobile menu has its
   own budget of five. Only eligible same-origin pages are warmed (`tests/speculation-rules.test.ts`).
-  Keep the prefetch's `Accept` equal to the request the click makes, a
+  On a phone Chrome prefetches every eligible link on screen as the page arrives, and decides per
+  address, so the rules never speculate the page itself and leave every `a[href="/"]` (home) to the
+  hover prerender (t29883; `ops/perf/phone-speculation.mjs`). Keep the prefetch's `Accept` equal to the request the click makes, a
   navigation's, or `*/*` in a WebKit that acts on the rules (its press-time prefetch): the
   Worker's `Vary: Accept` otherwise stops the click from reusing it.
 - Every identifier `/api/stability.json` promises machines stays from one release to the next

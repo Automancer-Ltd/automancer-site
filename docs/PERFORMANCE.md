@@ -18,6 +18,34 @@ exact `dist/` it publishes, so a heavier production build fails the release inst
 
 ## Decisions behind the numbers
 
+- **Chrome on a phone no longer fetches the home page, or the page itself, on every view (t29883, 30 Nov 2026).**
+  Since Chrome 143, a phone reads the `eager` prefetch rule as "every eligible link on screen for
+  50 ms", up to six. Every first screen has the header logo (home) and Contact, so each page view
+  fetched the home page (16.7 KB) and Contact (18 KB) while its own fonts were still arriving, and
+  home and /contact/ fetched themselves. Chrome decides per address, not per link: the footer's
+  eligible link to `/` was enough for the logo on screen to fetch it, so leaving out the logo's
+  element alone changed nothing (tried). The rules now leave out the page's own address
+  (`<path>?`) in both rules and every `a[href="/"]` in the eager prefetch; a mouse still
+  prerenders home after a 200 ms hover (`moderate`), and Contact and every other link are
+  prefetched as before. `prefetch.ts` already left the logo out on touch screens (t25962).
+  `ops/perf/phone-speculation.mjs` lists what a phone prefetches on each page. One view of each
+  of the 33 sitemap pages on production prefetched 108 pages, 1,396 KB as Brotli; the new rules
+  prefetch 74 on the same pages (counted on local copies of both builds, 108 → 74). Chromium's
+  own throttling never slows a prefetch, so the cost shows only on a shaped link:
+  `ops/perf/slow-link.mjs` (150 ms, 1.6 Mbps, real network), `--rules-from=dist --ab`, 9 rounds
+  per page, medians, production's rules → these:
+
+  | Page (cold phone visit) | Prefetched | Last font | Load event |
+  | --- | ---: | ---: | ---: |
+  | /services/ | 35 → 18 KB | 881 → 845 ms | 1026 → 905 ms |
+  | a field note | 50 → 34 KB | 1091 → 997 ms | 1102 → 1057 ms |
+  | a case study | 34 → 18 KB | 1020 → 990 ms | 1109 → 1028 ms |
+  | /about/ | 34 → 18 KB | 980 → 882 ms | 994 → 906 ms |
+  | /contact/ | 35 → 0 KB | 946 → 785 ms | 973 → 802 ms |
+
+  First paint does not move (the fonts swap in over metric-matched fallbacks). Desktop Chrome
+  loses only the 10 ms-hover HTML fetch of home; Firefox and Safari are unchanged.
+
 - **A page's files come from the edge, their Brotli copies included (t28262, 28 Nov 2026).**
   `cachePolicy()` has given `/_astro/`, `/_dictionary/` and `/assets/{fonts,images,css}/` an edge
   lifetime since t18923, but Cloudflare keeps by default only files whose names it knows (`.js`,
