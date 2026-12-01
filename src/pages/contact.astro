@@ -5,7 +5,7 @@
 // NO third-party form processors. src/scripts/contact-form.ts posts application/json to ENDPOINT_URL.
 //
 // Contract:
-//   Body { name, email, company?, message, turnstileToken, website(honeypot) }.
+//   Body { name, email, company?, message, turnstileToken, website(honeypot, the leave_blank box) }.
 //   200 {ok:true}; every other status carries a MACHINE CODE in `error`.
 //   The visitor-facing wording for each code lives in LEAD_ERROR_COPY
 //   (src/config/site.ts) — that map is the documentation. Do not list codes
@@ -134,10 +134,13 @@ Astro.csp!.insertDirective(`connect-src ${new URL(ENDPOINT_URL).origin}`);
               </div>
             </details>
 
-            <!-- Honeypot: must submit empty. Off-screen + aria-hidden + no autofill/tab. -->
+            <!-- Honeypot: must submit empty, sent as the API's `website`. Off-screen + aria-hidden + no tab.
+                 Its name, id and label carry no word autofill keys on (t30551): named "website",
+                 autofill or a password manager could fill it, and the API answers a filled trap
+                 with a fake success and drops the enquiry. tests/contact-errors.test.ts holds this. -->
             <div aria-hidden="true" style="position:absolute; left:-9999px; top:auto; width:1px; height:1px; overflow:hidden;">
-              <label for="website">Leave this field blank</label>
-              <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+              <label for="leave-blank">Leave this field blank</label>
+              <input type="text" id="leave-blank" name="leave_blank" tabindex="-1" autocomplete="off" />
             </div>
 
             <div class="field form-security">

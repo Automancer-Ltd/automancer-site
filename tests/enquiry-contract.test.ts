@@ -65,7 +65,7 @@ describe('/api/enquiry.json — the enquiry contract matches the /contact/ form'
   it('lists every editable enquiry field, in order, and nothing else', () => {
     const controls = form!
       .querySelectorAll('input, textarea, select')
-      .filter((el) => el.getAttribute('name') !== 'website' && el.getAttribute('type') !== 'hidden' && !el.hasAttribute('readonly'))
+      .filter((el) => el.getAttribute('name') !== 'leave_blank' && el.getAttribute('type') !== 'hidden' && !el.hasAttribute('readonly'))
       .map((el) => el.getAttribute('name'))
       // A choice is several radios under one name: count it once.
       .filter((name, i, all) => all.indexOf(name) === i);

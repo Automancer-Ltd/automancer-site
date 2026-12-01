@@ -92,6 +92,28 @@ function copyFor(answer: ApiAnswer | null, ourDefault?: string): string {
   return ourDefault || LEAD_ERROR_FALLBACK;
 }
 
+/** True when the browser itself filled `el` from the visitor's saved details. */
+function autofilled(el: Element): boolean {
+  for (const state of [':autofill', ':-webkit-autofill']) {
+    try {
+      if (el.matches(state)) return true;
+    } catch {
+      // A browser that does not know this state name throws; try the next.
+    }
+  }
+  return false;
+}
+
+/**
+ * What the honeypot sends as the API's `website`. A person leaves it empty and a bot fills it; the
+ * API answers a filled one with a fake success and drops the enquiry. A browser's own autofill can
+ * fill it too, and a bot cannot make the browser do that, so an autofilled trap is a person: send
+ * it empty, or their enquiry is lost behind a "sent" confirmation (t30551).
+ */
+function trapValue(trap: HTMLInputElement | HTMLTextAreaElement): string {
+  return autofilled(trap) ? '' : trap.value;
+}
+
 async function answerOf(res: Response): Promise<ApiAnswer> {
   const body: unknown = await res.json().catch(() => ({}));
   return body !== null && typeof body === 'object' ? (body as ApiAnswer) : {};
@@ -400,7 +422,7 @@ function start(form: HTMLFormElement): void {
       company: company || undefined,
       message,
       turnstileToken: token,
-      website: control('website').value, // the honeypot: a person leaves it empty
+      website: trapValue(control('leave_blank')),
     };
 
     submitBtn.disabled = true;

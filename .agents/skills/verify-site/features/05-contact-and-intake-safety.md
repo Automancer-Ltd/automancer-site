@@ -39,6 +39,10 @@ picked and named above the first field.
 - `with JavaScript off` › `offers email where the contact form would have been`.
 - Vitest: `tests/contact-errors.test.ts` (no raw API code reaches the page) and
   `tests/enquiry-contract.test.ts` (the form matches `/api/enquiry.json`).
+- Vitest: `the honeypot never drops a person's enquiry` (t30551). The lead API answers a filled
+  `website` with a fake success and keeps nothing, so the trap box (`leave_blank`) carries no
+  name, id or label that autofill or a password manager fills on, and a trap the browser
+  autofilled (`:autofill`) is sent empty. A bot that fills it still trips it.
 
 **End state.** One well-formed enquiry is posted, or none with the visitor's words kept.
 
