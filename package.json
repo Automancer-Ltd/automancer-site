@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.6",
-    "@sentry/browser": "^11.14.0",
+    "@sentry/browser": "^11.20.0",
     "astro": "^7.4.13",
     "node-html-parser": "^9.0.7",
     "resvg-napi": "0.15.0",
