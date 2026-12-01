@@ -65,7 +65,7 @@ interface StubResponse {
   reject?: Error;
 }
 
-type FieldName = 'name' | 'email' | 'company' | 'time_sink' | 'team_size' | 'extra' | 'website';
+type FieldName = 'name' | 'email' | 'company' | 'time_sink' | 'team_size' | 'extra' | 'leave_blank';
 
 interface ContactPage {
   window: Window;
@@ -130,7 +130,7 @@ function openContactPage(
     time_sink: 'We retype the same numbers into three systems.',
     team_size: '',
     extra: '',
-    website: '',
+    leave_blank: '',
     ...values,
   };
   for (const [name, value] of Object.entries(filled)) field(name as FieldName).value = value;
@@ -423,5 +423,46 @@ describe('Turnstile widget execution errors', () => {
     checkSays(page.window, 'token', 'test-token');
     await vi.waitFor(() => expect(page.requests).toHaveLength(1));
     expect(JSON.parse(page.requests[0]!).turnstileToken).toBe('test-token');
+  });
+});
+
+/**
+ * The honeypot (t30551). The lead API answers any enquiry whose `website` is filled with a fake
+ * success and drops it, so whatever fills the trap other than a bot loses a person's enquiry behind
+ * a "sent" confirmation. Named "website", it was a field autofill and password managers fill from
+ * the visitor's saved details. NEGATIVE CONTROL: name the trap `website` again (or post its value
+ * whatever filled it) and rebuild; a test below goes red.
+ */
+describe('the honeypot never drops a person\'s enquiry', () => {
+  const script = builtContactScript();
+  // Words autofill (Chromium's and Safari's field heuristics) and password managers fill a field
+  // on: its name, id or label naming a web address, a person, a contact detail or a login.
+  const AUTOFILL_WORDS =
+    /url|web|site|home|link|name|mail|phone|tel|mobile|fax|company|organi[sz]ation|business|address|street|city|town|post|zip|country|user|login|pass|code|card|birth|title/i;
+
+  it('carries no word autofill or a password manager fills a field on, and stays out of reach', () => {
+    const doc = new Window().document;
+    doc.write(readDistFile(PAGE)!);
+    const trap = doc.querySelector<HTMLInputElement>('#contact-form [aria-hidden="true"] input');
+    expect(trap, 'no honeypot in the form').toBeTruthy();
+    const label = doc.querySelector(`label[for="${trap!.id}"]`)?.textContent ?? '';
+    for (const [what, value] of [['name', trap!.name], ['id', trap!.id], ['label', label]]) {
+      expect(value, `the honeypot's ${what} "${value}" invites autofill`).not.toMatch(AUTOFILL_WORDS);
+    }
+    expect(trap!.getAttribute('autocomplete')).toBe('off');
+    expect(trap!.getAttribute('tabindex')).toBe('-1');
+    expect(trap!.type).toBe('text');
+  });
+
+  it('still trips on a bot, and sends a trap the browser autofilled empty', async () => {
+    const bot = await driveFormState(script, { status: 200, body: { ok: true } }, 1, { leave_blank: 'https://spam.example' });
+    expect(JSON.parse(bot.requests[0]!).website, 'a filled trap no longer reaches the API').toBe('https://spam.example');
+
+    const person = openContactPage(script, { status: 200, body: { ok: true } }, { leave_blank: 'https://visitor.example' });
+    const trap = person.field('leave_blank');
+    // The state a browser gives a field it filled from the visitor's saved details.
+    trap.matches = ((selector: string) => selector === ':autofill') as typeof trap.matches;
+    await person.submit();
+    expect(JSON.parse(person.requests[0]!).website, 'an autofilled trap was sent, so the API drops the enquiry').toBe('');
   });
 });
