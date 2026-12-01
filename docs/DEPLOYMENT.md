@@ -801,7 +801,7 @@ The previous site remains live.
 - A bare `/services` answers 301 first: GitHub Pages adds the trailing slash. The verifier follows
   redirects and checks the final status.
 - A 301 body mentioning nginx is GitHub's error template; the `Server:` header is `GitHub.com`.
-- CI and deploy run Node 26 (Active LTS, the `engines` floor) and pnpm 12.19.0, the version
-  `packageManager` names; auto-vps and auto-bee run Node 26 too. pnpm 12 pins its own binary by
+- CI and deploy run Node 26 (Active LTS, the `engines` floor) and the exact pnpm version
+  in `packageManager`; auto-vps and auto-bee run Node 26 too. pnpm 12 pins its own binary by
   integrity in `pnpm-lock.yaml` (`packageManagerDependencies`), so `package.json` carries no
   `+sha512` suffix. A local green is a pre-filter, CI's verdict is the one that counts.
