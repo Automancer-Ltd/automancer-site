@@ -6,5 +6,11 @@
   "productionRef": "main",
   "deployTrigger": "push",
   "publishGithub": true,
-  "glossary": []
+  "glossary": [],
+  "reviewedOmissions": [
+    {
+      "pattern": "^Harden site builds with pnpm 12\\.25\\.1 \\(t30280\\)$",
+      "reason": "Build tool upgrade (pnpm and its lockfile) and a deployment note. The pages a visitor sees are unchanged. 0feadf01be1b, t30885, 2026-12-01."
+    }
+  ]
 }
