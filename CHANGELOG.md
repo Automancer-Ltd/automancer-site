@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.01.2 — 1 December 2026
+
+Visitors’ saved details no longer cause contact enquiries to be reported as sent when they have been discarded.
+
+
 ## v2026.11.30.5 — 30 November 2026
 
 The service comparison is easier to read when text is enlarged, and prices stay within reach as you read each offer.
