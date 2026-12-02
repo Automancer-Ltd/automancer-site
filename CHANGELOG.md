@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.02.1 — 2 December 2026
+
+A new field note helps prospective clients decide whether they need an AI agent or better software.
+
+
 ## v2026.12.01.2 — 1 December 2026
 
 Visitors’ saved details no longer cause contact enquiries to be reported as sent when they have been discarded.
