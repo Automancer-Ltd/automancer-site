@@ -771,6 +771,28 @@ drops one in `CAA_REQUIRED`, or carries a critical property CAs refuse.
   `dnsRecordsForAZone.dnsRecordsForAZoneDeleteDnsRecord`; resolvers keep them for at most the
   3,600-second TTL), then revert the verifier change.
 
+## Code scanning reads every change (CodeQL, t31695)
+
+Until 3 Dec 2026 nothing read the code for security faults: the checks were lint, types, the dist
+audit and gitleaks for secrets. GitHub's CodeQL default setup is now on for this repository (free,
+because the repository is public): `javascript-typescript`, `actions` and `python`, query suite
+`extended`, threat model `remote`, GitHub-hosted runners. It analyses every pull request to `main`,
+every push to `main` and once a week, and shows a `CodeQL` check on the pull request. It is not a
+required check, so it never holds up a merge on its own.
+
+The first analysis of `main` (`2594083`) read 176 rules and raised 29 alerts. None was in code a
+visitor's browser or the edge Worker runs: 21 were in `tests/` (regexes and tag filters over our
+own built pages), 7 in developer tooling under `ops/` (the 127.0.0.1 stand-in, perf probes, the
+build comparison and preview servers), and 1 was the deliberate `estate-checks@v1` tag in `ci.yml`
+(see the estate-checks README: a job that holds no secret may follow `v1`). Each was dismissed with
+its reason, so the open list was empty after it. A new alert is therefore new.
+
+- **A new alert on a pull request:** fix it when it is in `src/`, `ops/edge/worker.js` or a workflow.
+  Dismiss it only with a reason naming why the input is not an attacker's (test, local tool).
+- **Read the alerts:** `gh api "repos/Automancer-Ltd/automancer-site/code-scanning/alerts?state=open"`.
+- **Undo:** `gh api -X PATCH repos/Automancer-Ltd/automancer-site/code-scanning/default-setup -f
+  state=not-configured`. Dismissed alerts keep their reasons if it is turned back on.
+
 ## Rollback
 
 Revert the commit and merge the revert: it deploys and verifies like any change. This path was
