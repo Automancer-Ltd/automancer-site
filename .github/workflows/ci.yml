@@ -32,6 +32,17 @@ jobs:
       with:
         fetch-depth: 0
         persist-credentials: false
+    - name: Refuse dependencies with high or critical advisories
+      uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      with:
+        fail-on-severity: high
+        fail-on-scopes: runtime, development, unknown
+        license-check: false
+        show-openssf-scorecard: false
+        # Pull requests use their own base and head. A manual CI recovery run
+        # compares the dispatched branch with main.
+        base-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.repository.default_branch || '' }}
+        head-ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || '' }}
     # The checker self-tests read only the scripts and their own fixture
     # servers, and mostly wait on them (about 16 s here, under a second of it
     # computing), so they run beside the steps below; their verdict is

@@ -793,6 +793,19 @@ its reason, so the open list was empty after it. A new alert is therefore new.
 - **Undo:** `gh api -X PATCH repos/Automancer-Ltd/automancer-site/code-scanning/default-setup -f
   state=not-configured`. Dismissed alerts keep their reasons if it is turned back on.
 
+## Dependency advisories block merges
+
+The required `checks` job compares each pull request with its base using GitHub Dependency Review.
+It refuses a dependency addition or update with a known high or critical advisory in the runtime,
+development or unknown scope. Build and test code can affect the site's published files too.
+A manual CI run compares the dispatched commit with the default branch. The action uses the
+existing read-only token. Dependabot still watches for advisories published after a version lands.
+
+When the step fails, open its summary for the package, version and advisory. Update the lockfile
+to a fixed version. To check what GitHub sees in a dependency change, use
+`gh api 'repos/Automancer-Ltd/automancer-site/dependency-graph/compare/<base>...<head>'`.
+To roll back the gate, revert the pull request. It adds no separate required status to branch protection.
+
 ## Rollback
 
 Revert the commit and merge the revert: it deploys and verifies like any change. This path was
