@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.05.1 — 5 December 2026
+
+Site updates now go live only after every locked dependency has been checked.
+
+
 ## v2026.12.02.1 — 2 December 2026
 
 A new field note helps prospective clients decide whether they need an AI agent or better software.
