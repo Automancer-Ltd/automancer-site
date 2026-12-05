@@ -29,10 +29,10 @@ concurrency:
 
 env:
   # Bound stalled npm registry requests to about two minutes including retries.
-  npm_config_fetch_timeout: "20000"
-  npm_config_fetch_retries: "4"
-  npm_config_fetch_retry_mintimeout: "2000"
-  npm_config_fetch_retry_maxtimeout: "10000"
+  PNPM_CONFIG_FETCH_TIMEOUT: "20000"
+  PNPM_CONFIG_FETCH_RETRIES: "4"
+  PNPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "2000"
+  PNPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "10000"
 
 jobs:
   build:
@@ -66,12 +66,19 @@ jobs:
           # HEAD excludes unrelated PR refs; -m also scans merge-resolution diffs.
           "$scan_dir/gitleaks" git --redact --config .gitleaks.toml --log-opts="HEAD -m"
 
-      - name: Set up Node, pnpm and locked dependencies
+      - name: Set up Node and pnpm
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           runtime: node@26
           cache: true
-          require-lockfile: true
+          install: false
+
+      - name: Audit the full lockfile before installing dependencies
+        timeout-minutes: 3
+        run: pnpm audit --audit-level high
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile --no-runtime
 
       - name: Build
         run: pnpm run build
