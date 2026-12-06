@@ -208,11 +208,12 @@ jobs:
       - name: Verify production serves the new deploy
         run: ops/verify-production.sh --expected-revision "$GITHUB_SHA" https://automancer.uk
 
-      - name: Verify live assets match the signed Pages archive
+      - name: Verify live response bodies match the signed Pages archive
         run: |
-          manifest="$RUNNER_TEMP/carried.json"
-          tar -xOf "$RUNNER_TEMP/pages/artifact.tar" ./_carried.json > "$manifest"
-          node ops/carry-forward.mjs --check --manifest="$manifest"
+          release=$(mktemp -d)
+          trap 'rm -rf "$release"' EXIT
+          tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C "$release"
+          node ops/verify-release-bytes.mjs "$release"
 
   # The visitor journey against production itself, read-only: the enquiry
   # endpoint and Turnstile are stubbed, so nothing is sent. Its own job, with
