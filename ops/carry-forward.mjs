@@ -42,6 +42,14 @@ function readLedger(bytes) {
   return files;
 }
 
+/** @param {Buffer} bytes */
+export function readSignedLedger(bytes) {
+  return readLedger(bytes).map((file) => {
+    if (!file.sha256) throw new Error('signed asset ledger has missing digests');
+    return { ...file, sha256: file.sha256 };
+  });
+}
+
 /** @param {string} file */
 function readIfPresent(file) {
   try {
@@ -141,9 +149,8 @@ export function carryForward({ dist, previousDist = '', now = Date.now(), log = 
  * @param {{ from: string, manifest: Buffer, fetcher?: typeof fetch }} options
  */
 export async function checkCarried({ from, manifest, fetcher = fetch }) {
-  const files = readLedger(manifest);
-  if (files.some((file) => !file.sha256)) throw new Error('signed asset ledger has missing digests');
-  const expected = [[LEDGER_PATH, sha256(manifest)], ...files.map((file) => [file.path, /** @type {string} */ (file.sha256)])];
+  const files = readSignedLedger(manifest);
+  const expected = [[LEDGER_PATH, sha256(manifest)], ...files.map((file) => [file.path, file.sha256])];
   const results = await Promise.all(expected.map(async ([name, digest]) => {
     try {
       const res = await fetcher(new URL(name, from), {
