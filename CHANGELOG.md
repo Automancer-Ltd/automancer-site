@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.07.1 — 7 December 2026
+
+The published pages are checked against each release throughout the month.
+
+
 ## v2026.12.05.1 — 5 December 2026
 
 Site updates now go live only after every locked dependency has been checked.
