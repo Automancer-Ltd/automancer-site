@@ -2,14 +2,13 @@ name: Production integrity watch
 
 # Between releases, production must keep serving the last signed Pages release: every body a
 # visitor reads, byte for byte, and the reviewed edge Worker (ops/ci/integrity-watch.sh, t33056).
-# The deploy checks this once as it publishes; this checks it every 30 minutes after that.
+# The deploy checks this once as it publishes; estate-watch's siteIntegrity schedule dispatches
+# this every 30 minutes after that (t33068). GitHub's own cron for this file drifted to ~2h median.
 #
 # It is production monitoring, not CI: it reads automancer.uk and GitHub, writes nothing, holds
 # no secret and installs no package. A failed run on main is how it raises the alarm (estate-watch
 # files a task from it). While a deploy runs it stands down, because the deploy checks those bytes.
 on:
-  schedule:
-    - cron: "17,47 * * * *"
   workflow_dispatch:
 
 permissions:
