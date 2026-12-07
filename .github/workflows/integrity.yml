@@ -1,0 +1,45 @@
+name: Production integrity watch
+
+# Between releases, production must keep serving the last signed Pages release: every body a
+# visitor reads, byte for byte, and the reviewed edge Worker (ops/ci/integrity-watch.sh, t33056).
+# The deploy checks this once as it publishes; this checks it every 30 minutes after that.
+#
+# It is production monitoring, not CI: it reads automancer.uk and GitHub, writes nothing, holds
+# no secret and installs no package. A failed run on main is how it raises the alarm (estate-watch
+# files a task from it). While a deploy runs it stands down, because the deploy checks those bytes.
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integrity-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      deployments: read
+      pull-requests: read
+    steps:
+      # A boat.dev runner can start before its disk has swapped in; a no-op elsewhere.
+      - name: Wait for the runner's disk
+        uses: Automancer-Ltd/estate-checks/disk-ready@b2ef5f9101d5f2bc1ee1065044595fd1f9f5b01d # v1.12.2
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Compare production with the last signed Pages release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ops/ci/integrity-watch.sh https://automancer.uk

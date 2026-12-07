@@ -69,7 +69,9 @@ bindings `Env`, `ctx`, `cf` options, `encodeBody`, `caches.default`) is typed on
 - **Rehearse anything risky** on the preview target, never on `main`:
   `ops/preview/deploy-preview.sh <ref> --verify`.
 - **Read production:** Sentry project `automancer-site`, UptimeRobot monitor `803613943`, the
-  estate-watch schedule `siteVerify` (commands in `docs/DEPLOYMENT.md` › Watching production).
+  estate-watch schedule `siteVerify`, and the integrity watch (`integrity.yml`: every 30 minutes,
+  every live body and the live Worker against the last signed release, t33056); commands in
+  `docs/DEPLOYMENT.md` › Watching production.
 - **CodeQL reads every pull request** (GitHub default setup, t31695). Its open list was emptied on
   3 Dec 2026, so any alert is new: fix one in `src/`, `ops/edge/worker.js` or a workflow; dismiss
   only with the reason the input is not an attacker's (`docs/DEPLOYMENT.md` › Code scanning).
