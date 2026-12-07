@@ -146,7 +146,7 @@ jobs:
           # The action drops dot-prefixed paths by default, which is why
           # /.well-known/ answered 404 in production. GitHub Pages serves them.
           include-hidden-files: true
-          retention-days: 14
+          retention-days: 90
 
   deploy:
     needs: build

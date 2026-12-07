@@ -10,6 +10,7 @@ import { brotliFile, dczDictionary, legacyRedirect, twinPath, withoutLock } from
 
 const PARALLEL = 8;
 const REQUEST_TIMEOUT_MS = 15_000;
+const RETRY_DELAY_MS = 30_000;
 
 /** @typedef {{ route: string, accept: string, encoding: 'identity' | 'br' | 'dcz', digest: string, status: number, dictionary?: string, html: boolean }} Probe */
 
@@ -65,14 +66,15 @@ function archiveProbes(dir) {
   return probes;
 }
 
-/** @param {URL} from @param {Probe} probe @returns {Promise<void>} */
-async function checkBody(from, probe) {
+/** @param {URL} from @param {Probe} probe @param {boolean} reload @returns {Promise<void>} */
+async function checkBody(from, probe, reload) {
   const get = from.protocol === 'https:' ? httpsGet : httpGet;
   const headers = {
     Accept: probe.accept,
     'Accept-Encoding': probe.dictionary ? 'br, dcz' : probe.encoding,
-    // Read the freshly published compressed page instead of the previous release's kept copy.
-    ...(probe.html && probe.encoding !== 'identity' && { 'Cache-Control': 'no-cache' }),
+    // At release, read the freshly published compressed page instead of the previous release's
+    // kept copy. Between releases the watch reads the kept copy, as a visitor does (t33056).
+    ...(reload && probe.html && probe.encoding !== 'identity' && { 'Cache-Control': 'no-cache' }),
     ...(probe.dictionary && { 'Available-Dictionary': probe.dictionary }),
   };
   await new Promise((resolve, reject) => {
@@ -94,34 +96,61 @@ async function checkBody(from, probe) {
   });
 }
 
-/** @param {{ archiveDir: string, from: string }} options */
-export async function verifyReleaseBytes({ archiveDir, from }) {
-  const origin = new URL(from);
-  if (!['http:', 'https:'].includes(origin.protocol) || origin.href !== `${origin.origin}/`) {
-    throw new Error('--from must be an HTTP(S) origin');
-  }
-  const probes = archiveProbes(archiveDir);
+/** @param {URL} origin @param {Probe[]} probes @param {boolean} reload @returns {Promise<Map<Probe, string>>} */
+async function checkAll(origin, probes, reload) {
   const queue = probes.values();
-  /** @type {string[]} */
-  const failures = [];
+  /** @type {Map<Probe, string>} */
+  const failures = new Map();
   await Promise.all(Array.from({ length: PARALLEL }, async () => {
     for (let next = queue.next(); !next.done; next = queue.next()) {
       const probe = next.value;
       try {
-        await checkBody(origin, probe);
+        await checkBody(origin, probe, reload);
       } catch (error) {
-        failures.push(`${probe.route} (${probe.accept}, ${probe.encoding}): ${error instanceof Error ? error.message : String(error)}`);
+        failures.set(probe, error instanceof Error ? error.message : String(error));
       }
     }
   }));
-  return { checked: probes.length, failures: failures.sort() };
+  return failures;
+}
+
+/**
+ * Every body must match the archive. With `attempts` above 1, a body that differs is read again
+ * after `retryDelayMs`, and only one that differs every time fails: a data centre answers the
+ * first view after a release from the copy it kept, then fetches the page again (keptPage, t25774).
+ * A body changed at the edge or at Pages differs on every read, so a retry never hides it.
+ * @param {{ archiveDir: string, from: string, reload?: boolean, attempts?: number, retryDelayMs?: number }} options
+ */
+export async function verifyReleaseBytes({ archiveDir, from, reload = true, attempts = 1, retryDelayMs = RETRY_DELAY_MS }) {
+  const origin = new URL(from);
+  if (!['http:', 'https:'].includes(origin.protocol) || origin.href !== `${origin.origin}/`) {
+    throw new Error('--from must be an HTTP(S) origin');
+  }
+  if (!Number.isInteger(attempts) || attempts < 1) throw new Error('attempts must be a whole number of at least 1');
+  const probes = archiveProbes(archiveDir);
+  let failures = await checkAll(origin, probes, reload);
+  for (let attempt = 2; attempt <= attempts && failures.size; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    failures = await checkAll(origin, [...failures.keys()], reload);
+  }
+  return {
+    checked: probes.length,
+    failures: [...failures].map(([probe, message]) => `${probe.route} (${probe.accept}, ${probe.encoding}): ${message}`).sort(),
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const archiveDir = process.argv[2];
-  const from = process.argv[3] ?? 'https://automancer.uk';
-  if (!archiveDir) throw new Error('usage: node ops/verify-release-bytes.mjs <extracted verified Pages archive> [origin]');
-  const { checked, failures } = await verifyReleaseBytes({ archiveDir, from });
+  const flags = process.argv.slice(2).filter((arg) => arg.startsWith('--'));
+  const [archiveDir, from = 'https://automancer.uk'] = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
+  const usage = 'usage: node ops/verify-release-bytes.mjs [--as-visitor] [--attempts=N] <extracted verified Pages archive> [origin]';
+  const attemptsFlag = flags.find((flag) => flag.startsWith('--attempts='));
+  if (!archiveDir || flags.some((flag) => flag !== '--as-visitor' && flag !== attemptsFlag)) throw new Error(usage);
+  const { checked, failures } = await verifyReleaseBytes({
+    archiveDir,
+    from,
+    reload: !flags.includes('--as-visitor'),
+    attempts: attemptsFlag ? Number(attemptsFlag.slice('--attempts='.length)) : 1,
+  });
   for (const failure of failures) console.error(`release bytes: FAIL ${failure}`);
   console.log(`release bytes: ${checked - failures.length} of ${checked} live response bodies match the signed archive`);
   process.exitCode = failures.length ? 1 : 0;

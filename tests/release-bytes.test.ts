@@ -36,12 +36,15 @@ it('detects changes to public data and compressed pages even when the URLs still
       await writeFile(join(dist, 'api/services.json'), '{"priceFrom":45}');
       await writeFile(join(dist, 'index.html.br'), await brotliOf('index.html', Buffer.from('<html>Old home</html>')));
       await rm(join(dist, 'index.html.dcz'));
-      const { failures } = await verify();
-      expect(failures).toEqual([
+      const changed = [
         '/ (text/html, br): SHA-256 differs from the signed archive',
         '/ (text/html, dcz): expected HTTP 200 (dcz), got 200 (br)',
         '/api/services.json (*/*, identity): SHA-256 differs from the signed archive',
-      ]);
+      ];
+      expect((await verify()).failures).toEqual(changed);
+      // The watch between releases reads again before failing (t33056): a lasting change still fails.
+      expect((await verifyReleaseBytes({ archiveDir, from: site.url, reload: false, attempts: 3, retryDelayMs: 10 }))
+        .failures).toEqual(changed);
 
       await writeFile(join(archiveDir, '_astro/site.js'), 'export const wrong = true;');
       await expect(verify()).rejects.toThrow('archive ledger disagrees with /_astro/site.js');

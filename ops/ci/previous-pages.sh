@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Fetch the last successful github-pages deployment and verify its archive before extracting assets.
+# With --whole, extract the whole archive (the integrity watch, ops/ci/integrity-watch.sh).
 set -euo pipefail
 
 repo=${GITHUB_REPOSITORY:?GITHUB_REPOSITORY must name the site repository}
 target=${1:?provide an empty destination directory}
+whole=${2:-}
+[[ -z $whole || $whole == --whole ]] || { echo "previous-pages: unknown option $whole" >&2; exit 2; }
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
@@ -33,5 +36,9 @@ gh attestation verify "$scratch/artifact.tar" --repo "$repo" \
   --signer-workflow "$repo/.github/workflows/deploy.yml" \
   --source-ref refs/heads/main --source-digest "$revision"
 
-tar -xf "$scratch/artifact.tar" -C "$target" -- ./_astro ./_dictionary ./_carried.json
+if [[ -n $whole ]]; then
+  tar -xf "$scratch/artifact.tar" -C "$target"
+else
+  tar -xf "$scratch/artifact.tar" -C "$target" -- ./_astro ./_dictionary ./_carried.json
+fi
 echo "previous-pages: verified deployment $deployment, run $run, revision $revision"
