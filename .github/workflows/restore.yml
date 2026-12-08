@@ -33,7 +33,7 @@ jobs:
   restore:
     if: github.ref == 'refs/heads/main'
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
@@ -72,10 +72,43 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
+  # Its own job: GitHub marks the Pages deployment with the result of the job that published it,
+  # and the integrity watch and the next deploy read the live release from the last deployment
+  # marked a success (ops/ci/previous-pages.sh). A check that is still waiting for the edge must
+  # not make a published release look as if it never went live.
+  verify:
+    needs: restore
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      # A boat.dev runner can start before its disk has swapped in; a no-op elsewhere.
+      - name: Wait for the runner's disk
+        uses: Automancer-Ltd/estate-checks/disk-ready@b2ef5f9101d5f2bc1ee1065044595fd1f9f5b01d # v1.12.2
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the archive this run published
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/release
+
       - name: Verify production serves the restored release
         env:
           REVISION: ${{ inputs.revision }}
         run: ops/verify-production.sh --expected-revision "$REVISION" https://automancer.uk
 
+      # Each Cloudflare data centre keeps what the Worker fetched from Pages for up to 10 minutes
+      # (Pages answers max-age=600), so where the bad release was read just before, it can still be
+      # served that long. A body that differs is read again every 30 s for 11 minutes; only one that
+      # still differs then fails (rehearsed on production 8 Dec 2026, t33465).
       - name: Verify live response bodies match the signed archive
-        run: node ops/verify-release-bytes.mjs "$RUNNER_TEMP/release/site"
+        run: |
+          site=$(mktemp -d)
+          trap 'rm -rf "$site"' EXIT
+          tar -xf "$RUNNER_TEMP/release/artifact.tar" -C "$site"
+          node ops/verify-release-bytes.mjs --attempts=23 "$site"

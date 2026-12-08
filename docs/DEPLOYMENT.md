@@ -832,9 +832,18 @@ gh run watch --repo "$repo" "$(gh run list --repo "$repo" --workflow restore.yml
 published that commit, downloads its `github-pages` archive and verifies it against deploy.yml's
 attestation for exactly that commit on `main`. It refuses a release whose pages the live edge
 Worker could not unlock (`ops/ci/restorable.mjs`: a lock the Worker does not take out would serve
-every page blank, and every byte check would still pass). Then it publishes the archive, runs
+every page blank, and every byte check would still pass). Then it publishes the archive. A second job runs
 `ops/verify-production.sh --expected-revision <commit>` and compares every live body with the
-archive, as the deploy does. It shares the deploy's `pages` queue, so it never races a release.
+archive, as the deploy does. It is a separate job so that a check still waiting for the edge never
+marks the published deployment a failure: the integrity watch and the next deploy read the live
+release from the last deployment marked a success. It shares the deploy's `pages` queue, so it
+never races a release.
+
+How fast, measured on production on 8 Dec 2026 (t33465): dispatch to the restored revision served
+and verified in 37 seconds. Each Cloudflare data centre keeps what the Worker fetched from Pages for
+up to 10 minutes (Pages answers `max-age=600`), so a data centre that read the bad release in the
+10 minutes before can serve it until that copy lapses; London did, for one page. The byte check
+reads a differing body again every 30 seconds for 11 minutes and fails only on one that lasts.
 
 It needs no pull request, no CI, no npm registry, no advisory feed and no package install, so it
 works when a package has turned hostile, the registry is down or the advisory gate refuses every
