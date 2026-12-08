@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.08.1 — 8 December 2026
+
+You can restore a signed release to automancer.uk in about a minute, without building or installing packages.
+
+
 ## v2026.12.07.1 — 7 December 2026
 
 The published pages are checked against each release throughout the month.
