@@ -1,0 +1,81 @@
+name: Restore a signed release
+run-name: Restore signed release ${{ inputs.revision }}
+
+# Puts an earlier release back on automancer.uk in about a minute, building and installing
+# nothing (t33465). It publishes the exact archive deploy.yml built, audited, signed and published
+# for that commit, after checking it against that signature, then verifies production as the
+# deploy does. Use it when a release must come off now: a bad merge, a compromised package, or
+# live bytes the integrity watch found changed (restore the live release's own commit to repair
+# them). Then revert on main as usual; the next deploy replaces the restored release.
+#
+# A revert through deploy.yml needs a pull request, CI, the npm registry, the npm advisory feed
+# and every locked package to install. This needs none of them, so it still works when the
+# registry is down, a package has turned hostile or the advisory gate refuses every build.
+#
+# gh workflow run restore.yml --ref main -f revision=<full main commit>   (docs/DEPLOYMENT.md, Rollback)
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: The full 40-character main commit whose signed release to publish again
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# The same queue as deploy.yml: a restore never races a release.
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # A boat.dev runner can start before its disk has swapped in; a no-op elsewhere.
+      - name: Wait for the runner's disk
+        uses: Automancer-Ltd/estate-checks/disk-ready@b2ef5f9101d5f2bc1ee1065044595fd1f9f5b01d # v1.12.2
+      # This commit's scripts and edge Worker: the Worker live now, which will serve the release.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the signed release and check it can be served
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ inputs.revision }}
+        run: ops/ci/restore-release.sh "$REVISION" "$RUNNER_TEMP/release"
+
+      # The same archive, byte for byte, under the name deploy-pages publishes from.
+      - name: Hand the archive to GitHub Pages
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/release/artifact.tar
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Verify production serves the restored release
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: ops/verify-production.sh --expected-revision "$REVISION" https://automancer.uk
+
+      - name: Verify live response bodies match the signed archive
+        run: node ops/verify-release-bytes.mjs "$RUNNER_TEMP/release/site"

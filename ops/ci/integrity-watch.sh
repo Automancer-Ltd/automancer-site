@@ -6,11 +6,12 @@
 # (.github/workflows/integrity.yml) and fails when, outside a release:
 #   - a body production serves differs from the signed archive of the live deployment, read as a
 #     visitor reads it (the data centre's kept copy), on every one of three reads; or
-#   - the live edge Worker (X-Edge-Source) is neither ops/edge/worker.js at that release nor at
-#     the head of an open pull request from a branch of this repository (AGENTS.md: deploy a
-#     Worker change from its branch before merging it).
-# It never writes anywhere and holds no secret. While a deploy runs, or when one starts before it
-# finishes, it says so and passes: the deploy checks those bytes itself.
+#   - the live edge Worker (X-Edge-Source) is neither ops/edge/worker.js at that release (or, after
+#     a restore, at the main commit that restored it: restore.yml publishes an earlier release
+#     behind the Worker already live, t33465) nor at the head of an open pull request from a branch
+#     of this repository (AGENTS.md: deploy a Worker change from its branch before merging it).
+# It never writes anywhere and holds no secret. While a deploy or a restore runs, or when one starts
+# before it finishes, it says so and passes: each checks the bytes it publishes itself.
 #
 # Usage: ops/ci/integrity-watch.sh [origin]   (GITHUB_REPOSITORY and GH_TOKEN set; full clone)
 set -euo pipefail
@@ -21,10 +22,17 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# A deploy queued or running, by its workflow runs; and the live deployment, by GitHub's record.
+# A deploy or restore queued or running, by its workflow runs; and the live deployment, by
+# GitHub's record.
 releases_running() {
-  gh run list --repo "$repo" --workflow deploy.yml --limit 20 --json status \
-    --jq '[.[] | select(.status != "completed")] | length'
+  local workflow count total=0
+  for workflow in deploy.yml restore.yml; do
+    count=$(gh run list --repo "$repo" --workflow "$workflow" --limit 20 --json status \
+      --jq '[.[] | select(.status != "completed")] | length') || return 1
+    [[ $count =~ ^[0-9]+$ ]] || return 1
+    total=$((total + count))
+  done
+  echo "$total"
 }
 live_deployment() {
   gh api "repos/$repo/deployments?environment=github-pages&per_page=1" --jq '.[0].id'
@@ -34,7 +42,7 @@ in_flight() {
   exit 0
 }
 
-running=$(releases_running)
+running=$(releases_running) || running=
 [[ $running =~ ^[0-9]+$ ]] || { echo "integrity: cannot read deploy runs (got: $running)" >&2; exit 1; }
 (( running == 0 )) || in_flight 'A release is being deployed'
 before=$(live_deployment)
@@ -43,6 +51,8 @@ mkdir "$work/archive"
 ops/ci/previous-pages.sh "$work/archive" --whole | tee "$work/found"
 revision=$(sed -n 's/^previous-pages: verified deployment .* revision \([0-9a-f]\{40\}\)$/\1/p' "$work/found")
 [[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo 'integrity: no revision named by previous-pages.sh' >&2; exit 1; }
+# A restore publishes that release behind the Worker live when it ran: main's at that commit.
+restored_at=$(sed -n 's/^previous-pages: run [0-9]* restored revision [0-9a-f]\{40\} from main at \([0-9a-f]\{40\}\)$/\1/p' "$work/found")
 # The release's own ops/ (its Worker and checker), from the full clone.
 mkdir "$work/release"
 git -C "$here" archive "$revision" ops | tar -x -C "$work/release"
@@ -57,6 +67,8 @@ released=$(sha_of < "$work/release/ops/edge/worker.js")
 worker_from=
 if [[ $served == "$released" ]]; then
   worker_from="release $revision"
+elif [[ -n $restored_at && $served == "$(git -C "$here" show "$restored_at:ops/edge/worker.js" | sha_of)" ]]; then
+  worker_from="main at $restored_at, which restored release $revision"
 else
   while IFS=$'\t' read -r number head; do
     [[ $number =~ ^[0-9]+$ && $head =~ ^[0-9a-f]{40}$ ]] || continue
@@ -84,7 +96,7 @@ bytes=0
 node "$checker" --as-visitor --attempts=3 "$work/archive" "$site/" || bytes=$?
 
 # A release that started or finished meanwhile changed what was served under the reads.
-running=$(releases_running)
+running=$(releases_running) || running=
 if [[ $running != 0 || $(live_deployment) != "$before" ]]; then
   in_flight 'A release started while this check read production'
 fi

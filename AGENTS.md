@@ -65,7 +65,8 @@ bindings `Env`, `ctx`, `cf` options, `encodeBody`, `caches.default`) is typed on
   its own file server. When Pages' own answers change, change its stand-in there.
 - **Deploy, verify, roll back, watch production:** [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
   Merge is the deploy; `deploy.yml` re-verifies the merged commit, deploys, and checks production
-  serves it. Record the estate-watch `deploy.verify` run (product `site`) in the PR.
+  serves it. To take a bad release off at once, `restore.yml` republishes an earlier release's
+  signed archive with nothing built or installed (`docs/DEPLOYMENT.md` › Rollback), then revert. Record the estate-watch `deploy.verify` run (product `site`) in the PR.
 - **Rehearse anything risky** on the preview target, never on `main`:
   `ops/preview/deploy-preview.sh <ref> --verify`.
 - **Read production:** Sentry project `automancer-site`, UptimeRobot monitor `803613943`, the
@@ -97,6 +98,7 @@ src/pages/                  .astro HTML routes; .md.ts / .json.ts / .txt.ts / .x
 src/layouts/BaseLayout.astro shared shell, SEO, JSON-LD, nav, footer, Sentry bootstrap
 tests/                      Vitest against the built dist/ (tests/README.md)
 ops/ci/beside.sh            runs a CI step that only waits beside the steps after it, then reports it
+ops/ci/restore-release.sh   fetches and verifies an earlier signed release for restore.yml (Rollback)
 ops/verify-production.sh    production verifier (deploy job; estate-watch siteVerify every 30 min)
 ops/edge/                   Cloudflare Worker in front of Pages; local.mjs serves dist/ through it
 ops/preview/                the non-production preview target
