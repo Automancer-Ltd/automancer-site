@@ -107,7 +107,7 @@ never a working checkout:
 | Signal | What it proves | How an agent reads it |
 |---|---|---|
 | `ops/verify-production.sh` | every page in the sitemap and `/api/pages.json` and every Markdown twin (200, no redirect, right content type), a real 404, machine surfaces, legal anchor, served revision, served page CSP (`default-src 'none'`, Trusted Types, `connect-src` matching the served DSN origin), SVG/XML active-document CSP and legacy `.html` edge 301s, Sentry project id in the bundle, the live edge Worker is this revision's `worker.js` (with `--expected-revision`), TLS > 21 days, `automancer.co.uk` refuses forged mail (null MX, SPF `-all`, DMARC reject) | run it; also the hosted schedule below |
-| `.github/workflows/integrity.yml` (`ops/ci/integrity-watch.sh`), dispatched by estate-watch schedule `siteIntegrity` (:17 and :47 UTC) | between releases, production still serves the last signed Pages release: every body in the archive, read as a visitor reads it (identity, Brotli, dictionary, Markdown at page URLs, the real 404), and the live edge Worker is `worker.js` at that release or at the head of an open pull request from this repository. It stands down while a deploy runs. A body must differ on three reads 30 s apart to fail, since a data centre answers the first view after a release from its kept copy. GitHub's own cron drifted to ~2h median, so estate-watch dispatches it (t33068) | a failed run on `main` reaches Gandalf through estate-watch's GitHub `ci-failed` route; Executor `estate-watch` `scheduleRuns {name:"siteIntegrity"}`; run one now with `siteIntegrity.run {}` or `gh workflow run integrity.yml` |
+| `.github/workflows/integrity.yml` (`ops/ci/integrity-watch.sh`), dispatched by estate-watch schedule `siteIntegrity` (:17 and :47 UTC) | between releases, production still serves the last signed Pages release: every body in the archive, read as a visitor reads it (identity, Brotli, dictionary, Markdown at page URLs, the real 404), and the live edge Worker is `worker.js` at that release, at the `main` commit that restored it (Rollback below), or at the head of an open pull request from this repository. It stands down while a deploy or a restore runs. A body must differ on three reads 30 s apart to fail, since a data centre answers the first view after a release from its kept copy. GitHub's own cron drifted to ~2h median, so estate-watch dispatches it (t33068) | a failed run on `main` reaches Gandalf through estate-watch's GitHub `ci-failed` route; Executor `estate-watch` `scheduleRuns {name:"siteIntegrity"}`; run one now with `siteIntegrity.run {}` or `gh workflow run integrity.yml` |
 | estate-watch schedule `siteVerify` (Executor, :04 and :34 UTC) | the same checks between deploys (pages: only the `ROUTES` list so far; it does not yet read the sitemap and `/api/pages.json`, nor run the forged-mail check), read from this script at the revision production serves; a failure files one Gandalf task in automancer/site | Executor `estate-watch` `scheduleRuns {name:"siteVerify"}`; run one now with `siteVerify.run {}` |
 | UptimeRobot monitor `803613943` "site automancer.uk" | the public URL answers, independent of auto-vps | Executor `uptimerobot-guarded` `list-monitors` |
 | Sentry project `automancer-site` (id `4511769898647632`, org `automancer`), events tagged with the release SHA | browser errors on the live site | Executor `sentry-guarded.events.listAProjectSIssues` |
@@ -816,9 +816,41 @@ To roll back the gate, revert the pull request. It adds no separate required sta
 
 ## Rollback
 
-Revert the commit and merge the revert: it deploys and verifies like any change. This path was
-rehearsed end to end on the preview target on 18 October 2026 (candidate served, reverted, the
-starting tree served byte-identical, the candidate-only file back to 404).
+**Take a bad release off now: restore a signed one (t33465).** Name the last good release by its
+full main commit and dispatch the restore workflow. It publishes that commit's own signed Pages
+archive again, byte for byte, and builds and installs nothing:
+
+```sh
+repo=Automancer-Ltd/automancer-site
+# Releases GitHub Pages published, newest first (commit, then when):
+gh api "repos/$repo/deployments?environment=github-pages&per_page=10" --jq '.[] | [.sha, .created_at] | @tsv'
+gh workflow run restore.yml --repo "$repo" --ref main -f revision=<full main commit>
+gh run watch --repo "$repo" "$(gh run list --repo "$repo" --workflow restore.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+```
+
+`.github/workflows/restore.yml` (`ops/ci/restore-release.sh`) finds the deploy run that
+published that commit, downloads its `github-pages` archive and verifies it against deploy.yml's
+attestation for exactly that commit on `main`. It refuses a release whose pages the live edge
+Worker could not unlock (`ops/ci/restorable.mjs`: a lock the Worker does not take out would serve
+every page blank, and every byte check would still pass). Then it publishes the archive, runs
+`ops/verify-production.sh --expected-revision <commit>` and compares every live body with the
+archive, as the deploy does. It shares the deploy's `pages` queue, so it never races a release.
+
+It needs no pull request, no CI, no npm registry, no advisory feed and no package install, so it
+works when a package has turned hostile, the registry is down or the advisory gate refuses every
+build. Archives are kept 90 days, so any release from the last 90 days can come back. The edge
+Worker stays as it is: a restored release is served by the Worker live now, which is why it must
+pass `restorable.mjs`. To repair live bytes the integrity watch found changed, restore the live
+release's own commit.
+
+Then revert on `main` as below. Until that lands, `main` still holds the bad change, and the next
+merge would ship it again. The integrity watch and the next deploy's carry-forward read a restored
+release as the release it restored (`ops/ci/previous-pages.sh`), and accept the edge Worker of
+the `main` commit that restored it.
+
+**Revert.** Revert the commit and merge the revert: it deploys and verifies like any change. This
+path was rehearsed end to end on the preview target on 18 October 2026 (candidate served,
+reverted, the starting tree served byte-identical, the candidate-only file back to 404).
 
 ## Verify the signed Pages archive
 

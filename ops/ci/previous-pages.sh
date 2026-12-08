@@ -31,6 +31,21 @@ if [[ -z $run ]]; then
   exit 1
 fi
 
+# A restore (.github/workflows/restore.yml, t33465) publishes an earlier release's signed archive
+# unchanged, from the main commit it was dispatched on. Its run is titled with the release it
+# restored, and that archive must still verify as deploy.yml's own release of that commit.
+read -r workflow event branch title < <(gh api "repos/$repo/actions/runs/$run" \
+  --jq '[.path, .event, .head_branch, .display_title] | join(" ")')
+if [[ $workflow == .github/workflows/restore.yml ]]; then
+  restored=${title##* }
+  if [[ $event != workflow_dispatch || $branch != main || ! $restored =~ ^[0-9a-f]{40}$ ]]; then
+    echo "previous-pages: restore run $run names no release it restored (got: $event on $branch, \"$title\")" >&2
+    exit 1
+  fi
+  echo "previous-pages: run $run restored revision $restored from main at $revision"
+  revision=$restored
+fi
+
 gh run download "$run" --repo "$repo" --name github-pages --dir "$scratch"
 gh attestation verify "$scratch/artifact.tar" --repo "$repo" \
   --signer-workflow "$repo/.github/workflows/deploy.yml" \
