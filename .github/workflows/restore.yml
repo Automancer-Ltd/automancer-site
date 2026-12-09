@@ -119,3 +119,10 @@ jobs:
           trap 'rm -rf "$site"' EXIT
           tar -xf "$RUNNER_TEMP/release/artifact.tar" -C "$site"
           node ops/verify-release-bytes.mjs --attempts=23 "$site"
+
+      # GitHub Pages' own cache can answer the release before for minutes after publishing, and a
+      # data centre that fetched a page then keeps that copy: clear again once it has turned over
+      # (11 minutes after the first clear; the byte check above may already have used them).
+      - name: Clear them again once GitHub Pages' cache has turned over
+        if: ${{ !cancelled() && env.CLEARED_EDGE_AT != '' }}
+        run: ops/ci/clear-edge.sh --again https://automancer.uk

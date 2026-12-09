@@ -224,7 +224,7 @@ jobs:
   clear-edge:
     needs: deploy
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
@@ -236,6 +236,11 @@ jobs:
 
       - name: Clear the pages every data centre kept from earlier releases
         run: ops/ci/clear-edge.sh https://automancer.uk
+
+      # GitHub Pages' own cache can answer the release before for minutes after publishing, and a
+      # data centre that fetched a page then keeps that copy: clear again once it has turned over.
+      - name: Clear them again once GitHub Pages' cache has turned over
+        run: ops/ci/clear-edge.sh --again https://automancer.uk
 
   # The visitor journey against production itself, read-only: the enquiry
   # endpoint and Turnstile are stubbed, so nothing is sent. Its own job, with

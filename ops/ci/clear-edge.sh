@@ -2,7 +2,12 @@
 # Tell the edge Worker a release is live, so every Cloudflare data centre drops the pages it kept
 # from earlier releases (t33984; RELEASE_HOOK in ops/edge/worker.js, docs/DEPLOYMENT.md).
 #
-# Usage: ops/ci/clear-edge.sh [site]   (default https://automancer.uk)
+# Usage: ops/ci/clear-edge.sh [--again] [site]   (default https://automancer.uk)
+#   --again waits until CLEAR_EDGE_SETTLE_SECS (660) after this job's first clear, then clears
+#   once more. GitHub Pages' own cache (Fastly, max-age=600) can answer the release before for
+#   minutes after publishing: on 9 Dec 2026 Vienna, London and Manchester were still fetching
+#   pages of the restored-over release 4 minutes after the purge, and a quiet data centre would
+#   keep such a copy for its next visitor. The second clear comes after that cache has turned over.
 #   Runs only in a GitHub Actions job with `id-token: write`, in deploy.yml or restore.yml on main:
 #   the Worker refuses an identity token from any other workflow, branch or repository.
 #
@@ -13,12 +18,27 @@
 # only Cloudflare key. Neither token is printed or put on a command line.
 set -euo pipefail
 
+again=
+if [[ ${1:-} == --again ]]; then
+  again=1
+  shift
+fi
 site=${1:-https://automancer.uk}
+settle=${CLEAR_EDGE_SETTLE_SECS:-660}
 hook="${site%/}/_edge/release"
 # The audience the Worker checks (RELEASE_AUDIENCE): production's address, whatever site is asked.
 audience=https://automancer.uk/_edge/release
 : "${ACTIONS_ID_TOKEN_REQUEST_URL:?this job needs permissions: id-token: write}"
 : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?this job needs permissions: id-token: write}"
+
+if [[ -n $again ]]; then
+  first=${CLEARED_EDGE_AT:?run ops/ci/clear-edge.sh without --again earlier in this job}
+  wait=$((first + settle - $(date +%s)))
+  if ((wait > 0)); then
+    echo "Waiting ${wait}s for GitHub Pages' cache to turn over before clearing again"
+    sleep "$wait"
+  fi
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -33,7 +53,6 @@ if [[ -z $token ]]; then
   echo 'clear-edge: GitHub minted no identity token' >&2
   exit 1
 fi
-echo "::add-mask::${token}"
 
 # Cloudflare takes a few purges a minute per account (its rate limit), so a refused or failed
 # purge (502) is asked again after a pause; a refused token (401, 403) or a Worker without its
@@ -42,7 +61,9 @@ for attempt in 1 2 3 4; do
   code=$(printf 'Authorization: Bearer %s\n' "$token" |
     curl -sS --max-time 60 -X POST -H @- -o "$work/answer.json" -w '%{http_code}' "$hook" || echo 000)
   if [[ $code == 200 ]]; then
-    printf 'Every data centre dropped the pages it kept from earlier releases: %s\n' "$(tr -d '\n' <"$work/answer.json")"
+    printf 'Every data centre dropped the pages it kept from earlier releases%s: %s\n' "${again:+ (again)}" "$(tr -d '\n' <"$work/answer.json")"
+    # When the second clear may run (--again), for a later step of this job.
+    if [[ -z $again && -n ${GITHUB_ENV:-} ]]; then echo "CLEARED_EDGE_AT=$(date +%s)" >>"$GITHUB_ENV"; fi
     exit 0
   fi
   printf 'POST %s answered HTTP %s (attempt %s): %s\n' "$hook" "$code" "$attempt" "$(head -c 600 "$work/answer.json" 2>/dev/null | tr -d '\n')" >&2
