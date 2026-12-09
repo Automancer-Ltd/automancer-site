@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { brotliCompressSync, brotliDecompressSync, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import worker, { MTA_STS_HOST, MTA_STS_PATH, MTA_STS_POLICY, mtaStsId, CHECK_HOST, CHECK_PARENT, CHECK_SITE_KEY, TURNSTILE_SCRIPT, DCZ_MAGIC, EDGE_SOURCE_HEADER, ERROR_TUNNEL, OFFSITE_LOCK, PAGE_CACHE_HEADER, PAGE_CACHE_SECONDS, SENTRY_INGEST, SENTRY_PROJECT, acceptsBrotli, acceptsCoding, atOrigin, availableDictionary, atPages, brotliFile, cachePolicy, dczDictionary, fromPages, legacyRedirect, namesTag, pageCacheKey, unlocked } from '../ops/edge/worker.js';
+import worker, { GITHUB_OIDC, KEPT_TAG, PURGE_URL, RELEASE_AUDIENCE, RELEASE_HOOK, RELEASE_WORKFLOWS, MTA_STS_HOST, MTA_STS_PATH, MTA_STS_POLICY, mtaStsId, CHECK_HOST, CHECK_PARENT, CHECK_SITE_KEY, TURNSTILE_SCRIPT, DCZ_MAGIC, EDGE_SOURCE_HEADER, ERROR_TUNNEL, OFFSITE_LOCK, PAGE_CACHE_HEADER, PAGE_CACHE_SECONDS, SENTRY_INGEST, SENTRY_PROJECT, acceptsBrotli, acceptsCoding, atOrigin, availableDictionary, atPages, brotliFile, cachePolicy, dczDictionary, fromPages, legacyRedirect, namesTag, pageCacheKey, unlocked } from '../ops/edge/worker.js';
 import { DIST, allHtmlFiles, contentPages } from './support/dist';
 import { SECURITY_CHECK_URL, TURNSTILE_SITE_KEY } from '../src/config/site';
 
@@ -353,6 +353,7 @@ describe('edge Worker in front of GitHub Pages', () => {
       ['HTTPS 301', await ask('http://automancer.uk/about/')],
       ['www 301', await ask('https://www.automancer.uk/about/')],
       ['error tunnel', await ask(`https://automancer.uk${ERROR_TUNNEL}`)],
+      ['release hook', await ask(`https://automancer.uk${RELEASE_HOOK}`)],
     ];
     for (const [label, res] of responses) expect(res.headers.get(EDGE_SOURCE_HEADER), label).toBe(source);
     // Without the binding (a Worker uploaded some other way), or with anything but a hash in it,
@@ -606,6 +607,29 @@ describe('pages kept at the edge', () => {
     expect((await view('/kept/')).text).toBe('<html>second</html>');
   });
 
+  // A release workflow purges every copy by its tag at every data centre (RELEASE_HOOK, t33984):
+  // a copy kept without the tag would outlive the purge and serve a page from before the release.
+  it('tags everything it keeps, so the release purge leaves no data centre a page from before it (t33984)', async () => {
+    remember(dictionary);
+    pages['/sitemap-index.xml'] = '<sitemapindex><sitemap><loc>https://automancer.uk/sitemap-0.xml</loc></sitemap></sitemapindex>';
+    pages['/sitemap-0.xml'] = '<urlset><url><loc>https://automancer.uk/kept/</loc></url><url><loc>https://automancer.uk/services/</loc></url></urlset>';
+    await view('/kept/');
+    await view('/services/', holding(dictionary));
+    expect(kept.size).toBeGreaterThanOrEqual(6);
+    for (const [url, res] of kept) expect(res.headers.get('Cache-Tag'), url).toBe(KEPT_TAG);
+
+    // Before: a release, and the first view at this data centre is the page kept before it.
+    release({ '/kept/': '<html>second</html>', '/services/': '<html>services, second</html>' });
+    expect((await view('/kept/')).text).toBe('<html>first</html>');
+    // After: the purge drops every tagged copy, and the first view is the release's own.
+    release({ '/kept/': '<html>third</html>', '/services/': '<html>services, third</html>' });
+    for (const [url, res] of kept) if (res.headers.get('Cache-Tag') === KEPT_TAG) kept.delete(url);
+    expect(kept.size).toBe(0);
+    const first = await view('/kept/');
+    expect([first.res.headers.get(PAGE_CACHE_HEADER), first.text]).toEqual(['miss', '<html>third</html>']);
+    expect((await view('/services/', holding(dictionary))).text).toBe('<html>services, third</html>');
+  });
+
   it('keeps every sitemap page of a release once a view teaches it to a data centre (t26986)', async () => {
     const loc = (paths: string[]) => paths.map((p) => `<url><loc>https://automancer.uk${p}</loc></url>`).join('');
     pages['/privacy/'] = '<html>privacy, first</html>';
@@ -637,7 +661,7 @@ describe('pages kept at the edge', () => {
     calls = [];
     await view('/kept/');
     await view('/services/', { 'Cache-Control': 'no-cache' });
-    kept.delete('https://automancer.uk/.edge-cache/release');
+    kept.delete('https://automancer.uk/.edge-cache/v2/release');
     await view('/kept/', { 'Cache-Control': 'no-cache' });
     expect(fetched()).not.toContain('/sitemap-index.xml');
   });
@@ -690,7 +714,7 @@ describe('pages kept at the edge', () => {
     await view('/kept/');
     release({ '/kept/': '<html>second</html>' });
     await view('/kept/');
-    const known = kept.get('https://automancer.uk/.edge-cache/release');
+    const known = kept.get('https://automancer.uk/.edge-cache/v2/release');
     expect(Number(known?.headers.get('X-Edge-Release'))).toBe(published);
 
     // Pages' own cache answering with the release before (GitHub's Fastly keeps a file ten
@@ -700,7 +724,7 @@ describe('pages kept at the edge', () => {
     published -= 3_600_000;
     pages['/services/'] = '<html>services, from the cache</html>';
     expect((await view('/services/')).res.headers.get(PAGE_CACHE_HEADER)).toBe('miss');
-    const again = kept.get('https://automancer.uk/.edge-cache/release');
+    const again = kept.get('https://automancer.uk/.edge-cache/v2/release');
     expect(Number(again?.headers.get('X-Edge-Release'))).toBe(newest);
     published = newest;
     pages['/services/'] = '<html>services, second</html>';
@@ -778,7 +802,7 @@ describe('pages kept at the edge', () => {
     await view('/kept/');
     delete pages['/kept/'];
     expect((await view('/kept/')).res.headers.get(PAGE_CACHE_HEADER)).toBe('hit');
-    expect([...kept.keys()].filter((url) => url.includes('/.edge-cache/page'))).toEqual([]);
+    expect([...kept.keys()].filter((url) => url.includes('/.edge-cache/v2/page'))).toEqual([]);
     const gone = await view('/kept/');
     expect(gone.res.status).toBe(404);
     expect(gone.res.headers.get(PAGE_CACHE_HEADER)).toBeNull();
@@ -863,6 +887,135 @@ describe('pages kept at the edge', () => {
     // Without the Cache API (ops/edge/local.mjs, Node) a page is served as before.
     vi.stubGlobal('caches', undefined);
     expect((await view('/kept/')).res.headers.get(PAGE_CACHE_HEADER)).toBeNull();
+  });
+});
+
+// The release hook (t33984): deploy.yml and restore.yml post their GitHub Actions identity token,
+// and the Worker purges every kept page at every data centre with its own Cloudflare key.
+describe('release hook (t33984)', () => {
+  const PURGE_KEY = 'FACTORY_TEST_purge_token';
+  const KID = 'github-test-key';
+  let keys: CryptoKeyPair;
+  let jwks: JsonWebKey[];
+  let purges: Request[];
+  let otherCalls: Request[];
+  let cloudflare: () => Promise<Response>;
+  const deploy = RELEASE_WORKFLOWS.find((w) => w.includes('/deploy.yml@'))!;
+  const restore = RELEASE_WORKFLOWS.find((w) => w.includes('/restore.yml@'))!;
+  const now = () => Math.floor(Date.now() / 1000);
+  // The claims GitHub puts in a token for deploy.yml's job on main (docs.github.com, OpenID Connect).
+  const claims = (over: Record<string, unknown> = {}) => ({
+    iss: GITHUB_OIDC, aud: RELEASE_AUDIENCE, sub: 'repo:Automancer-Ltd/automancer-site:environment:github-pages',
+    repository: 'Automancer-Ltd/automancer-site', repository_id: '1168975390', repository_owner: 'Automancer-Ltd',
+    ref: 'refs/heads/main', sha: 'a'.repeat(40), event_name: 'push',
+    workflow_ref: deploy, job_workflow_ref: deploy, iat: now() - 5, nbf: now() - 5, exp: now() + 300, ...over,
+  });
+  const b64 = (v: unknown) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
+  const sign = async (body: Record<string, unknown>, header: Record<string, unknown> = { alg: 'RS256', kid: KID, typ: 'JWT' }, key = keys.privateKey) => {
+    const unsigned = `${b64(header)}.${b64(body)}`;
+    const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned));
+    return `${unsigned}.${Buffer.from(signature).toString('base64url')}`;
+  };
+  const post = (token: string | null, env: object = { EDGE_PURGE_TOKEN: PURGE_KEY }, method = 'POST') =>
+    worker.fetch(new Request(`https://automancer.uk${RELEASE_HOOK}`, { method, headers: token === null ? {} : { Authorization: `Bearer ${token}` } }), env) as Promise<Response>;
+  const rsa = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
+
+  beforeEach(async () => {
+    keys = (await crypto.subtle.generateKey(rsa, true, ['sign', 'verify'])) as CryptoKeyPair;
+    jwks = [{ ...(await crypto.subtle.exportKey('jwk', keys.publicKey)), kid: KID, alg: 'RS256', use: 'sig' } as JsonWebKey];
+    purges = [];
+    otherCalls = [];
+    cloudflare = () => Promise.resolve(new Response('{"success":true,"errors":[],"messages":[],"result":{"id":"x"}}', { headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (request.url === `${GITHUB_OIDC}/.well-known/jwks`) {
+        otherCalls.push(request);
+        return Promise.resolve(Response.json({ keys: jwks }));
+      }
+      if (request.url === PURGE_URL) {
+        purges.push(request);
+        return cloudflare();
+      }
+      otherCalls.push(request);
+      return Promise.resolve(new Response('unexpected', { status: 421 }));
+    });
+  });
+
+  it('purges every kept page by its tag for deploy.yml and restore.yml on main', async () => {
+    for (const workflow of [deploy, restore]) {
+      purges = [];
+      const res = await post(await sign(claims({ workflow_ref: workflow, job_workflow_ref: workflow })));
+      expect(res.status, workflow).toBe(200);
+      expect(res.headers.get('Cache-Control')).toBe('no-store');
+      expect(await res.json()).toEqual({ cleared: KEPT_TAG, workflow, sha: 'a'.repeat(40) });
+      expect(purges).toHaveLength(1);
+      expect(purges[0].method).toBe('POST');
+      expect(purges[0].headers.get('Authorization')).toBe(`Bearer ${PURGE_KEY}`);
+      expect(await purges[0].json()).toEqual({ tags: [KEPT_TAG] });
+    }
+    // The Worker's Cloudflare key goes to Cloudflare's API alone, never to GitHub.
+    for (const request of otherCalls) expect(request.headers.get('Authorization'), request.url).toBeNull();
+  });
+
+  it('refuses anything but a GitHub-signed token minted for this hook, and purges nothing', async () => {
+    const stranger = (await crypto.subtle.generateKey(rsa, true, ['sign', 'verify'])) as CryptoKeyPair;
+    const [head, body] = (await sign(claims())).split('.');
+    const refused: [string, string | null][] = [
+      ['no token', null],
+      ['not a token', 'deploy'],
+      ['unsigned', `${head}.${body}.`],
+      ['alg none', `${b64({ alg: 'none', kid: KID })}.${body}.${b64('x')}`],
+      ['HS256', await sign(claims(), { alg: 'HS256', kid: KID })],
+      ['signed by another key', await sign(claims(), undefined, stranger.privateKey)],
+      ['a key GitHub does not publish', await sign(claims(), { alg: 'RS256', kid: 'other' })],
+      ['claims altered after signing', `${head}.${b64(claims({ repository: 'x/y' }))}.${(await sign(claims())).split('.')[2]}`],
+      ['minted for another audience', await sign(claims({ aud: 'sts.amazonaws.com' }))],
+      ['minted by another issuer', await sign(claims({ iss: 'https://evil.example' }))],
+      ['expired', await sign(claims({ exp: now() - 1 }))],
+      ['not yet valid', await sign(claims({ nbf: now() + 600 }))],
+    ];
+    for (const [label, token] of refused) {
+      const res = await post(token);
+      expect(res.status, label).toBe(401);
+      expect(res.headers.get('Content-Type'), label).toBe('application/problem+json');
+    }
+    // GitHub's keys cannot be read: nothing is trusted.
+    jwks = [];
+    expect((await post(await sign(claims()))).status).toBe(401);
+    expect(purges).toEqual([]);
+  });
+
+  it('refuses a GitHub token from any other repository, branch or workflow', async () => {
+    const other = 'Automancer-Ltd/automancer-site/.github/workflows/ci.yml@refs/heads/main';
+    const branch = 'Automancer-Ltd/automancer-site/.github/workflows/deploy.yml@refs/heads/task/x';
+    const forbidden: [string, Record<string, unknown>][] = [
+      ['another repository', { repository: 'Automancer-Ltd/other' }],
+      ['a repository made later under this name', { repository_id: '1' }],
+      ['a branch', { ref: 'refs/heads/task/x', workflow_ref: branch, job_workflow_ref: branch }],
+      ['a pull request', { ref: 'refs/pull/1/merge', event_name: 'pull_request' }],
+      ['another workflow', { workflow_ref: other, job_workflow_ref: other }],
+      ['a reusable workflow called from deploy.yml', { job_workflow_ref: 'Automancer-Ltd/other/.github/workflows/x.yml@refs/heads/main' }],
+      ['no workflow', { workflow_ref: undefined, job_workflow_ref: undefined }],
+    ];
+    for (const [label, over] of forbidden) expect((await post(await sign(claims(over)))).status, label).toBe(403);
+    expect(purges).toEqual([]);
+  });
+
+  it('answers only POST, says when it has no key, and when Cloudflare did not purge', async () => {
+    const get = await post(null, {}, 'GET');
+    expect([get.status, get.headers.get('Allow')]).toEqual([405, 'POST']);
+    const token = await sign(claims());
+    for (const env of [{}, { EDGE_PURGE_TOKEN: '' }]) expect((await post(token, env)).status).toBe(503);
+    expect(purges).toEqual([]);
+    for (const answer of [
+      () => Promise.resolve(new Response('{"success":false,"errors":[{"code":10000}]}', { status: 403 })),
+      () => Promise.resolve(new Response('{"success":false}', { status: 200 })),
+      () => Promise.resolve(new Response('not json', { status: 200 })),
+      () => Promise.reject(new Error('network')),
+    ]) {
+      cloudflare = answer;
+      expect((await post(token)).status).toBe(502);
+    }
   });
 });
 

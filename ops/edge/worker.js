@@ -36,6 +36,9 @@
 //     copy kept before the newest release seen here is fetched again instead
 //     of served (RELEASE_KEY, t26545). A view that teaches a data centre a new
 //     release keeps every sitemap page of it there too (warmRelease, t26986).
+//     When a release or a restore goes live, its workflow tells this Worker
+//     (RELEASE_HOOK) and every data centre drops the pages it kept, so none
+//     serves a page from before it (t33984).
 //   - check.automancer.uk (CHECK_HOST) answers only the contact form's security
 //     check frame, so Cloudflare's Turnstile script never runs in a page of the
 //     site and cannot read the form (securityCheck, t27305).
@@ -67,6 +70,7 @@
  * @property {string} [SENTRY_KEY] the Worker secret that signs error reports (t24883)
  * @property {string} [EDGE_SOURCE] sha256 of the uploaded source (t25749)
  * @property {string} [CHECK_PARENT] who may frame the security check, outside production
+ * @property {string} [EDGE_PURGE_TOKEN] the Worker secret that clears kept pages at every data centre (t33984)
  * @property {{ limit(options: { key: string }): Promise<{ success: boolean }> }} [ERROR_REPORTS] the ratelimit binding
  */
 /**
@@ -622,6 +626,126 @@ async function errorReport(request, env) {
   return new Response(sentry.body, { status: sentry.status, headers: answer });
 }
 
+// Every data centre drops its kept pages when a release goes live (t33984). A data centre serves
+// a kept page at once and learns of a release only from the next page it fetches from Pages
+// (keptPage), so the first view of a page there after a release got the copy kept before it. On
+// a quiet data centre that could be days later: on 9 Dec 2026 Manchester served /services/ and
+// /privacy/ as published on 6 Dec, ten publications behind. After a restore (restore.yml) that
+// first view would be the bad release the restore took off. So deploy.yml and restore.yml post
+// here once production serves their release, and the Worker purges every copy it keeps, at every
+// data centre, by its Cache-Tag (KEPT_TAG): the Cache API keeps a copy in one data centre only,
+// and Cloudflare's purge by tag is the one way to reach them all. The next view at each data
+// centre waits for Pages once, as after any release, and keeps that release's pages again.
+//
+// No key for this lives in GitHub. The workflow sends its GitHub Actions identity token (OIDC),
+// minted for RELEASE_AUDIENCE, and the Worker checks GitHub's signature on it and that it names
+// this repository, main, and deploy.yml or restore.yml there. Only the Worker holds a Cloudflare
+// key, the Worker secret EDGE_PURGE_TOKEN, which can purge this zone's cache and nothing else.
+// A token is good for minutes; replaying one only purges again, which costs one wait for Pages
+// per page and data centre and changes no bytes anyone is served.
+export const RELEASE_HOOK = '/_edge/release';
+export const RELEASE_AUDIENCE = `${ORIGIN}${RELEASE_HOOK}`;
+export const KEPT_TAG = 'automancer-site-kept';
+export const GITHUB_OIDC = 'https://token.actions.githubusercontent.com';
+const REPOSITORY = 'Automancer-Ltd/automancer-site';
+// GitHub's id for the repository: a repository made later under the same name has another.
+const REPOSITORY_ID = '1168975390';
+export const RELEASE_WORKFLOWS = ['deploy.yml', 'restore.yml'].map((name) => `${REPOSITORY}/.github/workflows/${name}@refs/heads/main`);
+// The automancer.uk zone, whose cache holds every kept copy.
+const ZONE_ID = '4574254c3155f93a8f02aabcf19e00af';
+export const PURGE_URL = `https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache`;
+// A token GitHub dated a little ahead of this data centre's clock is still taken.
+const CLOCK_SKEW_SECS = 60;
+
+/** @param {string} part a base64url segment of a token */
+function fromBase64Url(part) {
+  const padded = part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=');
+  return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+}
+
+/**
+ * The claims of a GitHub Actions identity token minted for RELEASE_AUDIENCE, signed by GitHub and
+ * in date, or null for anything else.
+ * @param {string | null} authorization the request's Authorization header
+ * @returns {Promise<Record<string, unknown> | null>}
+ */
+export async function githubClaims(authorization) {
+  const token = /^Bearer ([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(authorization ?? '');
+  if (!token) return null;
+  const [, head, body, signature] = token;
+  let header, claims;
+  try {
+    header = JSON.parse(new TextDecoder().decode(fromBase64Url(head)));
+    claims = JSON.parse(new TextDecoder().decode(fromBase64Url(body)));
+  } catch {
+    return null;
+  }
+  if (header?.alg !== 'RS256' || typeof header.kid !== 'string' || !claims || typeof claims !== 'object') return null;
+  const keys = await fetch(`${GITHUB_OIDC}/.well-known/jwks`).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+  const jwk = Array.isArray(keys?.keys) ? keys.keys.find((/** @type {any} */ key) => key?.kid === header.kid && key?.kty === 'RSA') : null;
+  if (!jwk) return null;
+  let signed = false;
+  try {
+    const key = await crypto.subtle.importKey('jwk', { kty: 'RSA', n: jwk.n, e: jwk.e }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    signed = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, fromBase64Url(signature), new TextEncoder().encode(`${head}.${body}`));
+  } catch {
+    return null;
+  }
+  const now = Date.now() / 1000;
+  if (!signed || claims.iss !== GITHUB_OIDC || claims.aud !== RELEASE_AUDIENCE) return null;
+  if (typeof claims.exp !== 'number' || claims.exp <= now) return null;
+  if (typeof claims.nbf === 'number' && claims.nbf > now + CLOCK_SKEW_SECS) return null;
+  return claims;
+}
+
+/**
+ * Whether a token's claims name a release workflow on main of this repository.
+ * @param {Record<string, unknown>} claims
+ */
+export const releaseWorkflow = (claims) =>
+  claims.repository_id === REPOSITORY_ID && claims.repository === REPOSITORY && claims.ref === 'refs/heads/main'
+  && RELEASE_WORKFLOWS.includes(String(claims.workflow_ref)) && claims.job_workflow_ref === claims.workflow_ref;
+
+/**
+ * Purge every page kept at every data centre for a release workflow, or answer why not (RELEASE_HOOK).
+ * @param {Request} request
+ * @param {Env | undefined} env
+ */
+async function releaseHook(request, env) {
+  if (request.method !== 'POST') {
+    const res = problem(405, 'Method Not Allowed', 'A release workflow of this site posts here when its release is live.', RELEASE_HOOK);
+    res.headers.set('Allow', 'POST');
+    return res;
+  }
+  const claims = await githubClaims(request.headers.get('Authorization'));
+  if (!claims) {
+    const res = problem(401, 'Unauthorized', `Send a GitHub Actions identity token minted for ${RELEASE_AUDIENCE}.`, RELEASE_HOOK);
+    res.headers.set('WWW-Authenticate', 'Bearer');
+    return res;
+  }
+  if (!releaseWorkflow(claims)) {
+    return problem(403, 'Forbidden', `Only ${RELEASE_WORKFLOWS.join(' and ')} clear the pages kept at the edge.`, RELEASE_HOOK);
+  }
+  if (!env?.EDGE_PURGE_TOKEN) {
+    return problem(503, 'Service Unavailable', 'Clearing kept pages is not set up on this edge. Nothing was cleared.', RELEASE_HOOK);
+  }
+  let purged;
+  try {
+    const res = await fetch(PURGE_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.EDGE_PURGE_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tags: [KEPT_TAG] }),
+    });
+    purged = res.ok && (await res.json().catch(() => null))?.success === true;
+  } catch {
+    purged = false;
+  }
+  if (!purged) return problem(502, 'Upstream error', 'Cloudflare did not clear the kept pages. Nothing was cleared.', RELEASE_HOOK);
+  return new Response(`${JSON.stringify({ cleared: KEPT_TAG, workflow: claims.workflow_ref, sha: claims.sha })}\n`, {
+    status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+}
+
 /**
  * The same `pathname` and `search` on the Pages project the files are fetched from.
  * @param {string} pathname
@@ -1081,13 +1205,16 @@ export const PAGE_CACHE_HEADER = 'X-Edge-Cache';
 export const PAGE_CACHE_SECONDS = 7 * 24 * 60 * 60;
 // The address a page is kept under. No visitor's request reaches the cache under
 // it: the Worker answers every request on the route before any cache does.
-const PAGE_CACHE_PATH = '/.edge-cache/page';
+// Every key starts with KEPT_PREFIX. Copies kept before t33984 carry no KEPT_TAG, so the purge
+// on a release cannot reach them: the prefix moved with the tag, and they are never read again.
+const KEPT_PREFIX = '/.edge-cache/v2';
+const PAGE_CACHE_PATH = `${KEPT_PREFIX}/page`;
 // What the kept copy holds besides the Brotli bytes: the page's own headers, and when it was kept.
 const KEPT_HEADERS = 'X-Edge-Page-Headers';
 const KEPT_AT = 'X-Edge-Kept-At';
 const KEPT_DICTIONARY = 'X-Edge-Kept-Dictionary';
 // The newest release this data centre has fetched a page from, as Pages dated it (milliseconds).
-const RELEASE_KEY = '/.edge-cache/release';
+const RELEASE_KEY = `${KEPT_PREFIX}/release`;
 const KEPT_RELEASE = 'X-Edge-Release';
 // Per-response headers that are not true of a copy served later.
 const NOT_KEPT = new Set(['date', 'age', 'expires']);
@@ -1270,7 +1397,7 @@ async function noteRelease(cache, headers, known) {
 }
 
 const releaseMark = (/** @type {number} */ at) => new Response('', {
-  headers: { 'Cache-Control': `max-age=${PAGE_CACHE_SECONDS}`, [KEPT_RELEASE]: String(at) },
+  headers: { 'Cache-Control': `max-age=${PAGE_CACHE_SECONDS}`, 'Cache-Tag': KEPT_TAG, [KEPT_RELEASE]: String(at) },
 });
 
 // Every page of a release kept at once (t26986). Kept copies alone left the first view of each
@@ -1295,7 +1422,7 @@ const releaseMark = (/** @type {number} */ at) => new Response('', {
 // connections a Worker may hold open; the 32 pages take a few seconds, well inside the 30 s a
 // Worker may run after answering. WARM_KEY records the release warmed, so views at the same data
 // centre do not repeat it (two views a few milliseconds apart can).
-const WARM_KEY = '/.edge-cache/warmed';
+const WARM_KEY = `${KEPT_PREFIX}/warmed`;
 export const WARM_PAGES = 100;
 const WARM_AT_ONCE = 3;
 const SITEMAP_INDEX = '/sitemap-index.xml';
@@ -1419,6 +1546,7 @@ function putPage(cache, key, headers, body, dictionary = null) {
     headers: {
       'Content-Type': 'application/octet-stream',
       'Cache-Control': `max-age=${PAGE_CACHE_SECONDS}`,
+      'Cache-Tag': KEPT_TAG,
       [KEPT_HEADERS]: JSON.stringify(own),
       [KEPT_AT]: String(Date.now()),
       ...(dictionary && { [KEPT_DICTIONARY]: dictionary }),
@@ -1696,6 +1824,7 @@ async function respond(request, env, ctx) {
     return Response.redirect(url.toString(), 301);
   }
   if (url.pathname === ERROR_TUNNEL) return errorReport(request, env);
+  if (url.pathname === RELEASE_HOOK) return releaseHook(request, env);
   const moved = legacyRedirect(url.pathname);
   if (moved) return Response.redirect(atOrigin(moved, url.search).toString(), 301);
   const accept = request.headers.get('Accept') ?? '';

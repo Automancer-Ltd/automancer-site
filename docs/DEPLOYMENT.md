@@ -401,8 +401,8 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
   `reload` (`Cache-Control: no-cache`, as a hard reload sends: fetched from Pages, then kept), or
   `release` (below). A copy kept more than 7 days ago is never served (`PAGE_CACHE_SECONDS`). Twins, the API, feeds,
   `HEAD`, ranges and clients without Brotli are never kept: they always come from Pages, and so
-  does everything `ops/verify-production.sh` reads with plain `curl`. Nothing needs purging on a
-  release: the deploy's production journey first runs
+  does everything `ops/verify-production.sh` reads with plain `curl`. A release purges every kept
+  copy (t33984, below), and the deploy's production journey first runs
   `ops/perf/edge-wait.sh https://automancer.uk --reload`, which takes the new release's pages at
   its runner's data centre; to see a page as published anywhere, ask with `Cache-Control:
   no-cache`. Verify: run `ops/perf/edge-wait.sh` twice, a few minutes apart; the second run
@@ -443,6 +443,44 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
   same file either), so dates within `RELEASE_SPREAD_MS` (60 s) are one release; compared to the
   millisecond, a page kept at :15 was refetched on every view once :16 was known. Roll back by deploying the preceding Worker version; the marker is then
   never read and drops out after 7 days.
+- **Every data centre drops its kept pages when a release goes live (t33984, 9 Dec 2026):** the
+  first view of a page at a data centre after a release was still the copy kept before it, and a
+  quiet data centre's first view could come days later. On 9 Dec 2026 Manchester served
+  `/services/` and `/privacy/` as published on 6 Dec (`Last-Modified` 04:38:43), ten publications
+  behind; after a restore that first view would be the bad release. Now `deploy.yml` (job
+  `clear-edge`, after the deploy job proves the revision) and `restore.yml` (its verify job, after
+  the revision check) run `ops/ci/clear-edge.sh`, which posts the job's GitHub Actions identity
+  token (OIDC, audience `https://automancer.uk/_edge/release`) to the Worker's `RELEASE_HOOK`,
+  `POST /_edge/release`. The Worker checks GitHub's signature against GitHub's published keys and
+  that the token names this repository (by name and id), `refs/heads/main`, and `deploy.yml` or
+  `restore.yml` there; anything else is 401 or 403. Then it purges every copy it keeps, in every
+  data centre, by the `Cache-Tag` `automancer-site-kept` that every kept page, release marker and
+  warm marker carries (the Cache API keeps a copy in one data centre only; purge by tag is the
+  one way to reach them all, Cloudflare docs: Workers › How the cache works). The next view at
+  each data centre waits for Pages once and keeps the new release whole, as `warmRelease()` did
+  before. The keys moved to `/.edge-cache/v2/` with the tag, so copies kept before it, which
+  carry no tag, are never read again.
+  - **Keys:** none in GitHub. The Worker secret `EDGE_PURGE_TOKEN` is an account-owned Cloudflare
+    API token, `automancer-site-edge release purge (t33984)` (id `521e8934958ddba5ba33300aa964aa34`),
+    with Cache Purge on the `automancer.uk` zone and nothing else. It was created and set on the
+    script in one Executor program, so its value was never printed; `ops/edge/deploy.sh` carries it
+    from version to version (`inherit`). Rotate: create a new token the same way
+    (`accountApiTokensCreateToken`, permission group `e17beae8b8cb423a99b1730f21238bed`, resource
+    `com.cloudflare.api.account.zone.4574254c3155f93a8f02aabcf19e00af`), set it with
+    `workerPutScriptSecret` in the same program, then delete the old token.
+  - **Answers:** 200 with the workflow and commit when purged; 405 for anything but POST; 401 for
+    a missing, unsigned, expired or wrongly addressed token; 403 for a signed token from another
+    repository, branch or workflow; 503 when the Worker has no key; 502 when Cloudflare did not
+    purge. `clear-edge.sh` asks again after 502 (Cloudflare allows a few tag purges a minute per
+    account) and fails the job on anything else. A replayed token only purges again: it changes no
+    bytes anyone is served.
+  - **Verify:** the `clear-edge` job's log prints `Every data centre dropped the pages it kept`.
+    Then run `ops/perf/kept-release.sh` from two machines that reach different data centres
+    (auto-vps: Vienna; auto-hst: London or Manchester) before any other view there: no page is
+    behind the live release.
+  - **Roll back:** revert the pull request, then deploy `main`'s `worker.js` (`ops/edge/deploy.sh`)
+    and delete the token. Kept copies under `/.edge-cache/v2/` are then never read and drop out
+    after 7 days.
 - **Earlier releases' files stay served (t26531, 25 Nov 2026):** a kept page can be several
   releases old on a quiet page (seen live on 25 Nov: 4 of 10 pages were copies from 24-25 Nov),
   and so can a browser's own copy or an open tab. Such a page names its own build's page-load
@@ -839,11 +877,14 @@ marks the published deployment a failure: the integrity watch and the next deplo
 release from the last deployment marked a success. It shares the deploy's `pages` queue, so it
 never races a release.
 
-How fast, measured on production on 8 Dec 2026 (t33465): dispatch to the restored revision served
-and verified in 37 seconds. Each Cloudflare data centre keeps what the Worker fetched from Pages for
-up to 10 minutes (Pages answers `max-age=600`), so a data centre that read the bad release in the
-10 minutes before can serve it until that copy lapses; London did, for one page. The byte check
-reads a differing body again every 30 seconds for 11 minutes and fails only on one that lasts.
+How fast, measured on production on 8 Dec 2026 (t33465): dispatch to the restored release
+published in 35 to 38 seconds, and its revision verified 46 to 60 seconds after dispatch. Then
+every data centre drops the pages it kept (`ops/ci/clear-edge.sh`, t33984, "Every data centre
+drops its kept pages" above): before that, each data centre's first view of a page after the
+restore was the copy it had kept, which could be the bad release, days later at a quiet one.
+GitHub Pages' own cache can still answer a file from the release before for a few minutes, so the
+byte check reads a differing body again every 30 seconds for 11 minutes and fails only on one that
+lasts.
 
 It needs no pull request, no CI, no npm registry, no advisory feed and no package install, so it
 works when a package has turned hostile, the registry is down or the advisory gate refuses every

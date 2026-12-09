@@ -80,8 +80,10 @@ jobs:
     needs: restore
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
+    # id-token for the edge Worker's release hook alone (ops/ci/clear-edge.sh). This job installs nothing.
     permissions:
       contents: read
+      id-token: write
     steps:
       # A boat.dev runner can start before its disk has swapped in; a no-op elsewhere.
       - name: Wait for the runner's disk
@@ -102,10 +104,15 @@ jobs:
           REVISION: ${{ inputs.revision }}
         run: ops/verify-production.sh --expected-revision "$REVISION" https://automancer.uk
 
-      # Each Cloudflare data centre keeps what the Worker fetched from Pages for up to 10 minutes
-      # (Pages answers max-age=600), so where the bad release was read just before, it can still be
-      # served that long. A body that differs is read again every 30 s for 11 minutes; only one that
-      # still differs then fails (rehearsed on production 8 Dec 2026, t33465).
+      # Every data centre drops the pages it kept, the bad release's among them, so none serves one
+      # as its first view after the restore (t33984). After the revision check above, so the next
+      # view anywhere fetches the restored release from Pages.
+      - name: Clear the pages every data centre kept from the release before
+        run: ops/ci/clear-edge.sh https://automancer.uk
+
+      # GitHub Pages' own cache (Fastly) can answer a file from the release before for a few
+      # minutes. A body that differs is read again every 30 s for 11 minutes; only one that still
+      # differs then fails (rehearsed on production 8 Dec 2026, t33465).
       - name: Verify live response bodies match the signed archive
         run: |
           site=$(mktemp -d)
