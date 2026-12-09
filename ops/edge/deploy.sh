@@ -133,11 +133,13 @@ if s.get("compatibility_date") != want:
 bound = {b.get("name"): b.get("type") for b in s.get("bindings") or []}
 if bound.get("SENTRY_KEY") != "secret_text" or bound.get("ERROR_REPORTS") != "ratelimit":
     print("read back bindings", bound, "expected SENTRY_KEY secret_text and ERROR_REPORTS ratelimit (docs/DEPLOYMENT.md, error reports)"); sys.exit(1)
+if sys.argv[3] == "automancer-site-edge" and bound.get("EDGE_PURGE_TOKEN") != "secret_text":
+    print("read back bindings", bound, "expected EDGE_PURGE_TOKEN secret_text (docs/DEPLOYMENT.md, every data centre drops its kept pages)"); sys.exit(1)
 source = {b.get("name"): b.get("text") for b in s.get("bindings") or []}.get("EDGE_SOURCE")
 if bound.get("EDGE_SOURCE") != "plain_text" or source != sys.argv[2]:
     print("read back EDGE_SOURCE", repr(source), "expected", sys.argv[2], "(docs/DEPLOYMENT.md, which Worker is live)"); sys.exit(1)
 print("read back: compatibility_date", want, "flags", s.get("compatibility_flags"), "bindings", sorted(bound), "EDGE_SOURCE", source)
-' "$COMPATIBILITY_DATE" "$edge_source"
+' "$COMPATIBILITY_DATE" "$edge_source" "$script"
 
 # Read back what visitors are served: production names the source just uploaded (t25749). A new
 # version reaches every location within seconds; a minute without it means it is not live.
