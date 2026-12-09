@@ -460,6 +460,12 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
   each data centre waits for Pages once and keeps the new release whole, as `warmRelease()` did
   before. The keys moved to `/.edge-cache/v2/` with the tag, so copies kept before it, which
   carry no tag, are never read again.
+  - **Twice:** GitHub Pages' own cache (Fastly, `max-age=600`) can answer the release before for
+    minutes after publishing, and a data centre that fetches a page then keeps that copy for its
+    next visitor. In the restore rehearsal on 9 Dec 2026, Vienna, London and Manchester were still
+    fetching pages of the release restored over 4 minutes after the purge (16 of 102 first views;
+    1 of 102 a minute later). So each job clears again 11 minutes after its first clear
+    (`clear-edge.sh --again`, `CLEAR_EDGE_SETTLE_SECS`), once that cache has turned over.
   - **Keys:** none in GitHub. The Worker secret `EDGE_PURGE_TOKEN` is an account-owned Cloudflare
     API token, `automancer-site-edge release purge (t33984)` (id `521e8934958ddba5ba33300aa964aa34`),
     with Cache Purge on the `automancer.uk` zone and nothing else. It was created and set on the
@@ -474,7 +480,8 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
     purge. `clear-edge.sh` asks again after 502 (Cloudflare allows a few tag purges a minute per
     account) and fails the job on anything else. A replayed token only purges again: it changes no
     bytes anyone is served.
-  - **Verify:** the `clear-edge` job's log prints `Every data centre dropped the pages it kept`.
+  - **Verify:** the `clear-edge` job's log prints `Every data centre dropped the pages it kept`,
+    then the same line with `(again)`.
     Then run `ops/perf/kept-release.sh` from two machines that reach different data centres
     (auto-vps: Vienna; auto-hst: London or Manchester) before any other view there: no page is
     behind the live release.
