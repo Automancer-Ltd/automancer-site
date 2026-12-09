@@ -1,5 +1,16 @@
 # Release notes
 
+## v2026.12.09.1 — 9 December 2026
+
+A release or restore now clears kept pages across the site, so visitors see the published version sooner.
+
+### Improvements
+
+- Each data centre clears its kept pages when a release or restore goes live.
+- The site clears kept pages again after the cache has had time to turn over.
+- The release hook now checks that its page-clearing access is set up.
+
+
 ## v2026.12.08.1 — 8 December 2026
 
 You can restore a signed release to automancer.uk in about a minute, without building or installing packages.
