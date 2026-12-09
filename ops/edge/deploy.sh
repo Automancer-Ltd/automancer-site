@@ -60,7 +60,11 @@ upload = {"accountId": account, "input": {
       {"type": "ratelimit", "name": "ERROR_REPORTS", "namespace_id": "24883",
        "simple": {"limit": 10, "period": 60}},
       {"type": "plain_text", "name": "EDGE_SOURCE", "text": source},
-    ],
+    ] + ([
+      # The release hook key (t33984): a Cloudflare token that can purge this zone cache and
+      # nothing else, set once on the production script (workerPutScriptSecret) and carried on.
+      {"type": "inherit", "name": "EDGE_PURGE_TOKEN"},
+    ] if script == "automancer-site-edge" else []),
     # Executor checks this body against the response schema, which requires these read-only
     # fields; Cloudflare sets them itself and ignores what is sent.
     "id": "", "number": 0, "urls": [], "created_on": "",

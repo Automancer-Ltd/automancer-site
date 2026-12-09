@@ -174,7 +174,10 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   before the newest release the data centre has fetched a page from is fetched again instead of
   served (`RELEASE_KEY`, t26545): it reads Pages' `Last-Modified`, so keep the kept headers. The
   view that teaches a data centre a new release keeps every page the sitemap lists there too
-  (`warmRelease()`, t26986), so keep every page in the sitemap. Keep only HTML pages there: twins, the API and feeds are read by machines
+  (`warmRelease()`, t26986), so keep every page in the sitemap. When a release or restore is live, its workflow
+  posts its GitHub identity token to the Worker's `/_edge/release` (`ops/ci/clear-edge.sh`), and
+  the Worker purges every kept copy at every data centre by its `Cache-Tag` (t33984): anything the
+  Worker keeps carries `KEPT_TAG`, or a release leaves it behind. Keep only HTML pages there: twins, the API and feeds are read by machines
   and by the build (`page-dates.ts`), which must never get an older copy (`tests/edge-worker.test.ts`).
 - The Worker sends GitHub Pages only the method, `If-None-Match`, `If-Modified-Since`, `Range` and
   `If-Range` (`pagesRequest()` in `ops/edge/worker.js`, t23955). Never pass the visitor's `Request`

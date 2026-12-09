@@ -215,6 +215,28 @@ jobs:
           tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C "$release"
           node ops/verify-release-bytes.mjs "$release"
 
+  # Every Cloudflare data centre drops the pages it kept from earlier releases (t33984), so none
+  # serves a page from before this one: a data centre learns of a release only from the next page
+  # it fetches, and a quiet one served its first view the old copy days later. After the deploy job
+  # has proved production serves this revision, so a data centre fetches this release, not the
+  # last. Its own job: the deploy job's result is the Pages deployment's, and only this job and
+  # the deploy job may mint an identity token, which the edge Worker takes as the proof.
+  clear-edge:
+    needs: deploy
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Clear the pages every data centre kept from earlier releases
+        run: ops/ci/clear-edge.sh https://automancer.uk
+
   # The visitor journey against production itself, read-only: the enquiry
   # endpoint and Turnstile are stubbed, so nothing is sent. Its own job, with
   # neither pages: write nor id-token, because it runs `pnpm install`.
