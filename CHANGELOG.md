@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.10.1 — 10 December 2026
+
+Mail to automancer.uk is delivered only over encrypted connections by mail services that follow the domain’s security policy.
+
+
 ## v2026.12.09.1 — 9 December 2026
 
 A release or restore now clears kept pages across the site, so visitors see the published version sooner.
