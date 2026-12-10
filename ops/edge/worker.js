@@ -45,7 +45,7 @@
 //   - mta-sts.automancer.uk (MTA_STS_HOST) answers only the domain's MTA-STS
 //     policy (RFC 8461), which tells mail servers sending to @automancer.uk,
 //     enquiries from the contact form included, to deliver only over TLS to
-//     Google's verified servers (mtaStsPolicy, t29449).
+//     Google's verified servers, and enforces it (mtaStsPolicy, t29449, t34473).
 // Everything else passes through untouched. Deploy and undo: docs/DEPLOYMENT.md.
 //
 // The files come from the GitHub Pages project address (PAGES), not from
@@ -1723,16 +1723,21 @@ export async function securityCheck(request, env) {
 // ops/verify-production.sh. MTA_STS_HOST needs a proxied DNS record and a route to this Worker,
 // like CHECK_HOST (docs/DEPLOYMENT.md, Mail to automancer.uk must use TLS).
 //
-// mode is testing first, as Google advises for two weeks: senders deliver as before and report
-// what they found to the TLS-RPT address (_smtp._tls.automancer.uk). Every MX was checked to offer
-// TLS 1.3 with a valid certificate for its name on 30 Nov 2026. enforce is the next step once the
-// reports are clean. The mx lines are Google Workspace's MX hosts, and smtp.google.com, which
-// Google now gives new domains, so a move to it cannot stop mail. Change them with the MX records.
+// mode is enforce since 10 Dec 2026 (t34473): a sender that honours MTA-STS delivers only to a
+// listed MX over TLS with a valid certificate for its name, and otherwise holds the mail and
+// retries; it never falls back to plain text. Testing ran from 30 Nov: every TLS report (Microsoft,
+// 1 and 3 Dec) counted only successful sessions and no failure, and every MX offered TLS 1.3 with a
+// valid certificate for its name on 30 Nov and again on 10 Dec. Reports still go to the TLS-RPT
+// address (_smtp._tls.automancer.uk), now naming any delivery the policy held back. max_age stays a
+// week for the first weeks of enforce, so a mistake leaves senders' caches within days; a new id
+// reaches them sooner. The mx lines are Google Workspace's MX hosts, and smtp.google.com, which
+// Google now gives new domains, so a move to it cannot stop mail. Change them with the MX records,
+// before the MX records change (docs/DEPLOYMENT.md, Mail to automancer.uk must use TLS).
 export const MTA_STS_HOST = 'mta-sts.automancer.uk';
 export const MTA_STS_PATH = '/.well-known/mta-sts.txt';
 export const MTA_STS_POLICY = [
   'version: STSv1',
-  'mode: testing',
+  'mode: enforce',
   'mx: aspmx.l.google.com',
   'mx: *.aspmx.l.google.com',
   'mx: smtp.google.com',

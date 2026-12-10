@@ -481,7 +481,12 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
     account) and fails the job on anything else. A replayed token only purges again: it changes no
     bytes anyone is served.
   - **Verify:** the `clear-edge` job's log prints `Every data centre dropped the pages it kept`,
-    then the same line with `(again)`.
+    then the same line with `(again)`. Between releases, `check_release_hook` in
+    `ops/verify-production.sh` (every deploy and every 30 minutes, t34473) posts to the hook with
+    no token and with a forged one and needs the Worker's 401 problem+json with
+    `WWW-Authenticate: Bearer` for both. It fails if the hook has gone from the live Worker (a
+    release would leave old pages at the edge) or answers 2xx (anyone could clear every data
+    centre). The forged token cannot be parsed, so the probe never fetches GitHub's keys.
     Then run `ops/perf/kept-release.sh` from two machines that reach different data centres
     (auto-vps: Vienna; auto-hst: London or Manchester) before any other view there: no page is
     behind the live release.
@@ -692,7 +697,7 @@ Since then it publishes an MTA-STS policy (RFC 8461) and a TLS report address (T
 
 | What | Where | Value |
 |---|---|---|
-| Policy | `https://mta-sts.automancer.uk/.well-known/mta-sts.txt`, answered by the edge Worker (`mtaStsPolicy()`, `MTA_STS_POLICY` in `ops/edge/worker.js`) | `mode: testing`, `max_age: 604800` (a week), `mx:` `aspmx.l.google.com`, `*.aspmx.l.google.com`, `smtp.google.com` |
+| Policy | `https://mta-sts.automancer.uk/.well-known/mta-sts.txt`, answered by the edge Worker (`mtaStsPolicy()`, `MTA_STS_POLICY` in `ops/edge/worker.js`) | `mode: enforce` (since 10 Dec 2026, t34473; `testing` from 30 Nov), `max_age: 604800` (a week), `mx:` `aspmx.l.google.com`, `*.aspmx.l.google.com`, `smtp.google.com` |
 | Policy id | TXT `_mta-sts.automancer.uk` | `v=STSv1; id=<mtaStsId()>`: the first 32 hex digits of the policy's SHA-256 |
 | Report address | TXT `_smtp._tls.automancer.uk` | `v=TLSRPTv1; rua=mailto:waseem+tlsrpt@automancer.uk` |
 | Policy host | zone `automancer.uk` (`4574254c3155f93a8f02aabcf19e00af`) | proxied `AAAA mta-sts.automancer.uk 100::` and the Worker route `mta-sts.automancer.uk/*` to `automancer-site-edge`, as for `check.automancer.uk`. Universal SSL covers the name. |
@@ -719,8 +724,28 @@ Change the policy in this order (RFC 8461 section 8.3): deploy the Worker with t
 id changes, senders keep the old policy, and the next deploy's `check_mail_tls` fails with the id
 it expected. If the MX records ever change, put the new hosts in the policy first.
 
-Next step: read the reports (Gmail, `to:waseem+tlsrpt@automancer.uk`). After two weeks with no
-failures, set `mode: enforce`, then raise `max_age` towards a year (31557600).
+**Enforce (t34473, 10 Dec 2026).** Testing ran from 30 Nov. The only TLS reports in that time came
+from Microsoft (for 1 and 3 Dec): 6 sessions, all successful, none failed, each naming the policy
+as `sts`. Google sends none for mail between Workspace and Gmail, which never leaves Google. On
+10 Dec all five MX hosts again offered TLS 1.3 with a valid certificate for their names (from
+auto-hst; auto-vps cannot reach port 25). So the policy went to `enforce` four days before Google's
+suggested two weeks: the check that period exists for, every MX encrypting with a valid
+certificate, was made directly. Since then a sender that honours MTA-STS delivers to
+`automancer.uk` only over TLS to a listed MX with a valid certificate, and otherwise holds the mail
+and retries; it never falls back to plain text. Reports go on arriving at `waseem+tlsrpt@` and
+now name any delivery the policy held back (`total-failure-session-count` above 0).
+
+- **Watch:** read the reports (Gmail, `deliveredto:waseem+tlsrpt@automancer.uk`, Trash included:
+  the first two were found there). A report with failures, or mail someone says they could not
+  send, is the signal to roll back.
+- **Roll back:** set `mode: testing` in `MTA_STS_POLICY`, deploy the Worker, then replace the
+  `_mta-sts` TXT with the new id, as above. A sender checks the id before each delivery and
+  fetches the policy again when it changes, so the rollback reaches it with its next message.
+  The two ids: enforce `ff51927b2dadeafa60cb80d2ea7c3587`, testing
+  `ef698a3c5ca0aa4966150785f5720a48`.
+- **Next:** after a few weeks of clean enforce reports, raise `max_age` towards a year (31557600),
+  so a sender that has seen the policy once keeps insisting on TLS even if someone later blocks
+  its fetch.
 
 Undo: publish `mode: none` with `max_age: 86400` and its new id, wait a week (the longest `max_age`
 served), then delete the two TXT records, the route and the `mta-sts` AAAA record (Executor
