@@ -1404,7 +1404,8 @@ describe('MTA-STS policy host (t29449)', () => {
     expect(text.startsWith('version: STSv1\r\n')).toBe(true);
     const policy = fields(text);
     for (const key of ['version', 'mode', 'max_age']) expect(policy.get(key), key).toHaveLength(1);
-    expect(['testing', 'enforce']).toContain(policy.get('mode')![0]);
+    // enforce since t34473: testing only reports, so a slip back to it would protect no mail.
+    expect(policy.get('mode')![0]).toBe('enforce');
     const maxAge = Number(policy.get('max_age')![0]);
     expect(maxAge).toBeGreaterThanOrEqual(86_400);
     expect(maxAge).toBeLessThanOrEqual(31_557_600);
@@ -1420,7 +1421,7 @@ describe('MTA-STS policy host (t29449)', () => {
     const id = await mtaStsId();
     expect(id).toMatch(/^[0-9a-f]{32}$/);
     expect(id).toBe(createHash('sha256').update(MTA_STS_POLICY).digest('hex').slice(0, 32));
-    expect(await mtaStsId(MTA_STS_POLICY.replace('mode: testing', 'mode: enforce'))).not.toBe(id);
+    expect(await mtaStsId(MTA_STS_POLICY.replace('mode: enforce', 'mode: testing'))).not.toBe(id);
   });
 
   it('serves nothing else, and never redirects the policy', async () => {

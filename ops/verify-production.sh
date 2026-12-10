@@ -1047,6 +1047,46 @@ check_error_tunnel() {
   printf 'POST %s refuses another site (403), another project (400) and a batch (400)\n' "$ERROR_TUNNEL_PATH"
 }
 
+# check_release_hook — production only (t33984, t34473). deploy.yml and
+# restore.yml post their GitHub Actions identity token to RELEASE_HOOK_PATH once
+# a release is live, and the edge Worker then clears every page kept at every
+# data centre. Two things can break in silence: the hook goes (a Worker without
+# it, or a route that no longer reaches it), so releases leave old pages at the
+# edge; or it opens, so anyone can make every data centre fetch every page from
+# GitHub again. This posts with no token and with a forged one, and needs the
+# Worker's 401 problem+json asking for a Bearer token for both. Neither probe
+# reaches GitHub's keys: the forged token fails to parse before any fetch.
+readonly RELEASE_HOOK_PATH='/_edge/release'
+check_release_hook() {
+  local probe auth query who hdr out err code type challenge
+  for probe in "|" "Authorization: Bearer verify.forged.token|?verify=forged"; do
+    IFS='|' read -r auth query <<<"$probe"
+    who='no token'
+    [[ -n $auth ]] && who='a forged token'
+    hdr=$(need_tmp) out=$(need_tmp) err=$(need_tmp)
+    if ! curl -sS --max-time "$HTTP_TIMEOUT_SECS" -X POST ${auth:+-H "$auth"} -D "$hdr" -o /dev/null \
+      -w '%{http_code} %{content_type}' "${BASE_URL}${RELEASE_HOOK_PATH}${query}" >"$out" 2>"$err"; then
+      printf 'POST %s did not complete: %s\n' "$RELEASE_HOOK_PATH" "$(tr -d '\n' <"$err")"
+      rm -f "$hdr" "$out" "$err"
+      return 1
+    fi
+    read -r code type <"$out"
+    challenge=$(grep -i '^www-authenticate:' "$hdr" | head -1 | cut -d' ' -f2- | tr -d '\r')
+    rm -f "$hdr" "$out" "$err"
+    if [[ $code == 2* ]]; then
+      printf 'POST %s%s with %s answered HTTP %s: the release hook clears the edge for anyone (docs/DEPLOYMENT.md, Releases clear the pages kept at the edge)\n' \
+        "$RELEASE_HOOK_PATH" "$query" "$who" "$code"
+      return 1
+    fi
+    if [[ $code != 401 || $type != application/problem+json* || $challenge != Bearer* ]]; then
+      printf 'POST %s%s with %s answered HTTP %s (%s, WWW-Authenticate %s), expected the Worker'\''s 401 problem+json asking for a Bearer token: is the release hook still on the live Worker?\n' \
+        "$RELEASE_HOOK_PATH" "$query" "$who" "$code" "${type:-no type}" "${challenge:-none}"
+      return 1
+    fi
+  done
+  printf 'POST %s refuses no token and a forged token (401, Bearer): only a release workflow clears the edge\n' "$RELEASE_HOOK_PATH"
+}
+
 # A Sentry envelope with one empty client report: it names this site's project
 # and records nothing (no event, no issue), so posting it proves only whether
 # the key in its DSN is one Sentry takes. Never prints the key.
@@ -2020,6 +2060,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         headers = dict(entry.get("headers", {}))
         self.send_header("Content-Type", headers.pop("Content-Type", "text/plain; charset=utf-8"))
         self.send_header("Content-Length", str(len(body)))
+        for name, value in headers.items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
     def log_message(self, *args):
@@ -2505,6 +2547,22 @@ PY
   self_test_scenario '{"routes":{"'"$signed_route"'":{"status":200,"body":"{}","headers":{"Content-Type":"application/json"}}},"default":{"status":404,"body":""}}'
   self_test_expect pass "the edge Worker signs error reports with a key Sentry takes" check_error_tunnel_signs
 
+  # Only a release workflow clears the edge (t33984, t34473): the hook refuses no token and a forged one.
+  local hook_401='{"status":401,"body":"{}","headers":{"Content-Type":"application/problem+json","WWW-Authenticate":"Bearer"}}'
+  self_test_scenario '{"routes":{},"default":{"status":404,"body":"","headers":{"Content-Type":"text/html"}}}'
+  self_test_expect fail "the release hook is on the live Worker" check_release_hook
+  self_test_scenario '{"routes":{"POST /_edge/release":{"status":200,"body":"{}","headers":{"Content-Type":"application/json"}}},"default":{"status":404,"body":""}}'
+  self_test_expect fail "the release hook clears the edge for no one without a token" check_release_hook
+  self_test_scenario '{"routes":{"POST /_edge/release":'"$hook_401"',"POST /_edge/release?verify=forged":{"status":200,"body":"{}","headers":{"Content-Type":"application/json"}}},"default":{"status":404,"body":""}}'
+  self_test_expect fail "the release hook refuses a forged token" check_release_hook
+  self_test_scenario '{"routes":{"POST /_edge/release":{"status":401,"body":"{}","headers":{"Content-Type":"application/problem+json"}},"POST /_edge/release?verify=forged":'"$hook_401"'},"default":{"status":404,"body":""}}'
+  self_test_expect fail "the release hook asks for a Bearer token" check_release_hook
+  self_test_scenario '{"routes":{"POST /_edge/release":'"$hook_401"',"POST /_edge/release?verify=forged":'"$hook_401"'},"default":{"status":404,"body":""}}'
+  self_test_expect pass "the release hook is on the live Worker" check_release_hook
+  self_test_expect pass "the release hook refuses a forged token" check_release_hook
+  self_test_expect pass "the release hook clears the edge for no one without a token" check_release_hook
+  self_test_expect pass "the release hook asks for a Bearer token" check_release_hook
+
   # Sentry refuses the key the page carries (t24883).
   SENTRY_INGEST_URL=$BASE_URL
   local ingest_route="POST /api/${EXPECTED_SENTRY_PROJECT_ID}/envelope/" page_js
@@ -2942,6 +3000,7 @@ main() {
   if (( ! PREVIEW_MODE )); then
     if ! poll_check "the edge Worker signs error reports with a key Sentry takes (SENTRY_KEY)" check_error_tunnel_signs; then :; fi
     if ! poll_check "Sentry refuses the key in the served bundle: only the edge Worker posts into the project" check_page_key_refused; then :; fi
+    if ! poll_check "only a release workflow's GitHub token clears the pages kept at the edge (${RELEASE_HOOK_PATH} answers 401 to anyone else)" check_release_hook; then :; fi
   fi
   if ! poll_check "homepage contains structural anchor \"${HOMEPAGE_ANCHOR}\"" check_homepage_anchor; then :; fi
   if [[ -n $EXPECTED_REVISION ]]; then

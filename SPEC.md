@@ -121,8 +121,8 @@ Provide a truthful public front door for Automancer. Give people and machines th
 
 ### Mail to the site domain must use TLS
 
-- What it does: `automancer.uk` is also the business mail domain, and every contact-form enquiry reaches it by email. It publishes an MTA-STS policy, served by the edge Worker on `mta-sts.automancer.uk`, and a TLS report address, so sending servers that honour MTA-STS learn that mail must go over TLS to Google's verified MX hosts and report what they find (t29449). The policy starts in `testing` mode (reports only); `enforce` follows once two weeks of reports are clean. The production verifier reads the policy, its DNS id, the live MX and the report address after every deploy.
-- State: built (testing mode)
+- What it does: `automancer.uk` is also the business mail domain, and every contact-form enquiry reaches it by email. It publishes an MTA-STS policy, served by the edge Worker on `mta-sts.automancer.uk`, and a TLS report address, so sending servers that honour MTA-STS learn that mail must go over TLS to Google's verified MX hosts and report what they find (t29449). The policy ran in `testing` mode (reports only) from 30 Nov 2026 and has been `enforce` since 10 Dec 2026 (t34473): a sender that honours MTA-STS then delivers only over TLS to a listed MX with a valid certificate, and never in plain text. The production verifier reads the policy, its DNS id, the live MX and the report address after every deploy.
+- State: built (enforce mode)
 - Shaped by: `MTA_STS_POLICY` and `mtaStsPolicy()` in `ops/edge/worker.js`, Cloudflare DNS for `automancer.uk` (records and undo in `docs/DEPLOYMENT.md`) and `ops/verify-production.sh` (`check_mail_tls`).
 
 ### Only the CAs in use may issue certificates
