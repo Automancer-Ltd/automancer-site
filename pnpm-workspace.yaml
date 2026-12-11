@@ -3,6 +3,11 @@ allowBuilds:
 overrides:
   source-map-js: 1.2.2
   nanoid: 3.3.18
+  # Dependabot cannot open a security update for this transitive package
+  # (security_update_not_possible): css-select 5 and 6 and svgo 4 all cap it
+  # below 8.1.0, which fixes three medium advisories (t34946). Published
+  # 3 Dec 2026, past the 24h quarantine.
+  css-what: 8.1.0
 # Quarantine newly published packages for one day: a package released in the
 # last 24 hours is refused, which is the window in which a compromised release
 # is normally caught and pulled. Exact-version exceptions go in
