@@ -18,8 +18,8 @@ if [[ ! $revision =~ ^[0-9a-f]{40}$ ]]; then
   exit 2
 fi
 
-# The deploy run that published this commit: its deploy job signed, published and verified it.
-# A later job (the journey, IndexNow) may have failed; the release was live all the same.
+# The deploy run that published this signed archive. The verification or journey may have
+# failed after publication. The deploy job's result records whether Pages accepted the archive.
 run=
 while read -r candidate; do
   [[ $candidate =~ ^[0-9]+$ ]] || continue

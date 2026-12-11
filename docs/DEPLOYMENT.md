@@ -24,12 +24,13 @@
      says nothing was compared. It plans which pages to announce to search engines (`node
      ops/indexnow.mjs --plan`, below), and last it adds the files earlier releases' pages still load
      (`ops/carry-forward.mjs`, below). It holds no Pages or OIDC permission: only `deploy` can publish;
-   - `deploy` downloads the audited archive by its artifact ID, signs its SHA-256 digest
+   - `attest` downloads the audited archive by its artifact ID, signs its SHA-256 digest
      with GitHub artifact attestations and verifies the signature, workflow and exact
-     `main` commit before publishing the archive with `actions/deploy-pages`. Then it runs
+     `main` commit. Then `deploy` publishes the same archive with `actions/deploy-pages`;
+   - the read-only `verify` job runs
      `ops/verify-production.sh --expected-revision "$GITHUB_SHA" https://automancer.uk`
-     against production itself and compares live response bodies with the signed archive. A red
-     verify is a red release;
+     and compares live response bodies with the signed archive. A failed check fails the release
+     workflow. GitHub's deployment status records the result of publishing the archive;
    - the `journey` job then runs the same Playwright visitor journey against `https://automancer.uk`
      (read-only: the enquiry endpoint and Turnstile are stubbed, nothing is sent). Last, it
      announces the release's changed pages to search engines (IndexNow, below).
@@ -49,6 +50,10 @@ GitHub requires a pull request and the `checks` result from GitHub Actions befor
 merged tree, so a pull request need not be rebased just because `main` moved. The `github-pages`
 environment accepts deployments from `main` only. Every workflow checkout disables persisted Git
 credentials, so later build, test and verification steps do not inherit Git authentication.
+
+The publishing jobs in `deploy.yml` and `restore.yml` run on GitHub-hosted runners with only
+`pages: write` and `id-token: write`. Each runs one pinned action, `actions/deploy-pages`.
+Archive signing, restore preparation and live verification run in jobs without Pages write access.
 
 To read back the branch settings, run `gh api repos/Automancer-Ltd/automancer-site/branches/main/protection`
 with repository administration access. To undo this branch policy change, clear **Do not allow
@@ -898,12 +903,12 @@ gh workflow run restore.yml --repo "$repo" --ref main -f revision=<full main com
 gh run watch --repo "$repo" "$(gh run list --repo "$repo" --workflow restore.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 ```
 
-`.github/workflows/restore.yml` (`ops/ci/restore-release.sh`) finds the deploy run that
+The `prepare` job in `.github/workflows/restore.yml` (`ops/ci/restore-release.sh`) finds the deploy run that
 published that commit, downloads its `github-pages` archive and verifies it against deploy.yml's
 attestation for exactly that commit on `main`. It refuses a release whose pages the live edge
 Worker could not unlock (`ops/ci/restorable.mjs`: a lock the Worker does not take out would serve
-every page blank, and every byte check would still pass). Then it publishes the archive. A second job runs
-`ops/verify-production.sh --expected-revision <commit>` and compares every live body with the
+every page blank, and every byte check would still pass). The `restore` job then publishes the archive.
+The `verify` job runs `ops/verify-production.sh --expected-revision <commit>` and compares every live body with the
 archive, as the deploy does. It is a separate job so that a check still waiting for the edge never
 marks the published deployment a failure: the integrity watch and the next deploy read the live
 release from the last deployment marked a success. It shares the deploy's `pages` queue, so it
@@ -949,7 +954,7 @@ gh attestation verify ./pages-artifact/artifact.tar --repo "$repo" \
   --source-ref refs/heads/main --source-digest "$commit"
 ```
 
-If signing or verification fails during a deploy, the job stops before calling GitHub Pages.
+If archive signing or signature verification fails, the publisher does not run.
 The previous site remains live.
 
 After publishing, the deploy checks the SHA-256 of every public file in the verified archive
