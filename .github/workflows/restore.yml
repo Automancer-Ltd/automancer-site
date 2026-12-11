@@ -30,7 +30,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  restore:
+  prepare:
     if: github.ref == 'refs/heads/main'
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
@@ -38,11 +38,8 @@ jobs:
       contents: read
       actions: read
       attestations: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      pages-artifact-id: ${{ steps.pages-artifact.outputs.artifact-id }}
     steps:
       # A boat.dev runner can start before its disk has swapped in; a no-op elsewhere.
       - name: Wait for the runner's disk
@@ -61,6 +58,7 @@ jobs:
 
       # The same archive, byte for byte, under the name deploy-pages publishes from.
       - name: Hand the archive to GitHub Pages
+        id: pages-artifact
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: github-pages
@@ -68,6 +66,20 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
+  # Only the GitHub Pages action runs with publication rights. The archive
+  # has already passed the signature and compatibility checks in prepare.
+  restore:
+    needs: prepare
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
@@ -77,7 +89,7 @@ jobs:
   # marked a success (ops/ci/previous-pages.sh). A check that is still waiting for the edge must
   # not make a published release look as if it never went live.
   verify:
-    needs: restore
+    needs: [prepare, restore]
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     # id-token for the edge Worker's release hook alone (ops/ci/clear-edge.sh). This job installs nothing.
@@ -96,7 +108,7 @@ jobs:
       - name: Download the archive this run published
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: github-pages
+          artifact-ids: ${{ needs.prepare.outputs.pages-artifact-id }}
           path: ${{ runner.temp }}/release
 
       - name: Verify production serves the restored release
