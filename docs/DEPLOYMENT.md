@@ -280,8 +280,9 @@ script is TypeScript in `src/scripts/`, imported from a `<script>` in the page: 
 into the page and hashes it itself. Only a script that must run at its place in the parse (the
 off-site guard, the font-fallback request, the field-notes topic pick) stays `is:inline`; wrap
 those in `src/components/InlineScript.astro`: Astro does not hash those bodies itself, so the
-wrapper renders them once and registers their exact hash through `Astro.csp`. Existing inline
-style attributes remain allowed. The visitor journey checks real browser refusal and that the
+wrapper renders them once and registers their exact hash through `Astro.csp`. Style attributes
+are refused too (`style-src-attr 'none'`, t35393): style a page through a class in its stylesheet,
+and from a script through `element.style` or `hidden`, never `setAttribute('style', …)`. The visitor journey checks real browser refusal and that the
 normal navigation and contact flow run without CSP errors, locally and after every deploy.
 Since t21659 the policy also turns on Trusted Types (`require-trusted-types-for 'script'`): the
 browser refuses any plain string written into a DOM sink that makes HTML or script (`innerHTML`,

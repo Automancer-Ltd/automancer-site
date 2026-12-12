@@ -84,7 +84,7 @@ const REDIRECTS = {
 // in dist/ enforces default-src 'none' and Trusted Types even if GitHub Pages
 // is reached directly (for example while DNS-only during cert renewal).
 const STUB_CSP =
-  '<meta http-equiv="content-security-policy" content="default-src \'none\'; base-uri \'self\'; form-action \'none\'; script-src-attr \'none\'; style-src-attr \'unsafe-inline\'; require-trusted-types-for \'script\'; trusted-types \'none\'">';
+  '<meta http-equiv="content-security-policy" content="default-src \'none\'; base-uri \'self\'; form-action \'none\'; script-src-attr \'none\'; style-src-attr \'none\'; require-trusted-types-for \'script\'; trusted-types \'none\'">';
 
 /** @type {import('astro').AstroIntegration} */
 const stubCsp = {
@@ -154,10 +154,12 @@ export default defineConfig({
           { resource: "'none'", kind: 'attribute' },
         ],
       },
-      // Existing pages and animation code use inline style attributes. Allow
-      // those separately, while keeping <style> elements hash-protected.
+      // <style> elements are hash-protected, and no page carries a style
+      // attribute (t35393): an injected style="" could restyle or hide the
+      // page, so the browser refuses one. Scripts set styles through the CSSOM
+      // (element.style), which this directive does not govern.
       styleDirective: {
-        resources: ["'self'", { resource: "'unsafe-inline'", kind: 'attribute' }],
+        resources: ["'self'", { resource: "'none'", kind: 'attribute' }],
       },
     },
   },

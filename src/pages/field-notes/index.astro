@@ -82,7 +82,7 @@ const fmt = (d: Date) =>
               </a>
             ))}
           </div>
-          <p class="form__micro" style="margin-top: var(--sp-8)">
+          <p class="form__micro notes-more">
             // more notes ship as the work does — we only write about things we've actually built.
           </p>
           {/* Keeps the address and a screen-reader count in step with the pick; the
@@ -126,7 +126,7 @@ const fmt = (d: Date) =>
       ) : (
         <div class="empty-state reveal">
           <span class="sys sys--spectral"><Bead />writing in progress</span>
-          <h3 style="margin-top: var(--sp-4)">The first notes are being written as we speak.</h3>
+          <h3 class="empty-state__head">The first notes are being written as we speak.</h3>
           <p>
             Check back shortly — or get on with your day and let the agents get on with theirs. When
             there's something worth your time, it'll show up here.
@@ -156,4 +156,7 @@ const fmt = (d: Date) =>
   border-radius: var(--radius-lg); background: var(--g-975); max-width: 60ch; }
 .empty-state h3 { font-size: var(--t-2); }
 .empty-state p { color: var(--muted); margin-top: var(--sp-4); }
+/* Once inline style attributes: no page may carry one (style-src-attr 'none', t35393). */
+.form__micro.notes-more { margin-top: var(--sp-8); }
+.empty-state .empty-state__head { margin-top: var(--sp-4); }
 </style>

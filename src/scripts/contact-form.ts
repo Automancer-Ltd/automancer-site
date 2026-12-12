@@ -137,7 +137,7 @@ function start(form: HTMLFormElement): void {
 
   function showError(msg: string): void {
     errEl.textContent = msg;
-    errEl.style.display = 'block';
+    errEl.hidden = false;
   }
   function showDeliveryError(msg: string): void {
     showError(msg);
@@ -148,7 +148,7 @@ function start(form: HTMLFormElement): void {
     recovery.hidden = false;
   }
   function clearError(): void {
-    errEl.style.display = 'none';
+    errEl.hidden = true;
     errEl.textContent = '';
     for (const el of fieldControls) {
       el.removeAttribute('aria-invalid');
@@ -445,7 +445,7 @@ function start(form: HTMLFormElement): void {
       if (res.status === 200 && (await answerOf(res)).ok) {
         sent = true;
         form.style.display = 'none';
-        confirmEl.style.display = 'block';
+        confirmEl.hidden = false;
         confirmEl.scrollIntoView({ block: 'center' });
         // The focused Send button was just hidden with the form; land
         // keyboard and screen-reader users on the confirmation instead.

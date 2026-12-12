@@ -59,7 +59,7 @@ const cites = studiesCitedBy(entry.body ?? '', await getStudies()).map((s) => ({
     <header class="page-hero page-hero--article hatch">
       <SpectrumGlow class="page-hero__glow" px={26} />
       <div class="page-hero__inner">
-        <div class="article-head" style="margin-inline:0">
+        <div class="article-head article-head--flush">
           <a href="/field-notes/" class="article-back"><span class="btn__arrow">←</span> Field notes</a>
           <p class="article-meta">
             <span>{fmt(d.date)}</span>
@@ -70,8 +70,8 @@ const cites = studiesCitedBy(entry.body ?? '', await getStudies()).map((s) => ({
             {d.draft && <><span class="sep">·</span><span class="sys--spectral"><Bead />draft</span></>}
           </p>
           <h1 class="article-title">{d.title}</h1>
-          <p class="page-hero__sub" style="margin-top:0">{d.description}</p>
-          <div class="rule--spectral" style="margin-top: clamp(2rem, 4vw, 2.5rem)"></div>
+          <p class="page-hero__sub article-sub">{d.description}</p>
+          <div class="rule--spectral article-head__rule"></div>
         </div>
       </div>
     </header>
@@ -79,13 +79,13 @@ const cites = studiesCitedBy(entry.body ?? '', await getStudies()).map((s) => ({
     <section class="section on-dark article-body">
       <div class="wrap article-layout">
         <ArticleContents headings={headings} variant="inline" />
-        <div class="prose" style="margin-inline:0">
+        <div class="prose article-prose">
           <Content />
         </div>
         <ArticleContents headings={headings} variant="rail" />
 
-        <footer class="article-head article-foot" style="margin-inline:0; margin-top: clamp(3rem,6vw,5rem)">
-          <div class="rule--spectral" style="margin-bottom: var(--sp-8)"></div>
+        <footer class="article-head article-head--flush article-foot">
+          <div class="rule--spectral article-foot__rule"></div>
           <p class="form__micro">{noteByline(d.author)}</p>
         </footer>
       </div>
@@ -102,7 +102,7 @@ const cites = studiesCitedBy(entry.body ?? '', await getStudies()).map((s) => ({
 
     <section class="section on-near cta">
       <div class="wrap">
-        <h2 class="cta__head" style="font-size:var(--t-4)">Sounds like your Tuesday?</h2>
+        <h2 class="cta__head cta__head--note">Sounds like your Tuesday?</h2>
         <p class="cta__body">Tell us what's eating your week. Waseem reads every enquiry himself.</p>
         <div class="cta__ctas">
           <a href={contactHref('automation-opportunity-audit')} class="btn"><span>Book an Audit — from {auditFrom}</span></a>
@@ -140,4 +140,12 @@ const cites = studiesCitedBy(entry.body ?? '', await getStudies()).map((s) => ({
 .page-hero.page-hero--article { padding-top: clamp(7.5rem, 10vw, 8.5rem); padding-bottom: clamp(1.25rem, 3vw, 2.5rem); }
 .section.article-body { padding-top: clamp(1.5rem, 4vw, 3.5rem); }
 
+/* Once inline style attributes: no page may carry one (style-src-attr 'none', t35393). */
+.article-head.article-head--flush { margin-inline: 0; }
+.page-hero__sub.article-sub { margin-top: 0; }
+.rule--spectral.article-head__rule { margin-top: clamp(2rem, 4vw, 2.5rem); }
+.prose.article-prose { margin-inline: 0; }
+.article-head.article-foot { margin-top: clamp(3rem,6vw,5rem); }
+.rule--spectral.article-foot__rule { margin-bottom: var(--sp-8); }
+.cta__head.cta__head--note { font-size: var(--t-4); }
 </style>

@@ -15,13 +15,39 @@
 /* A cell widens to its longest word, up to the band. Where that word would not
    fit even a full-width cell (a phone with enlarged text: "Compu|ted",
    "200/h|r"), the figure shrinks until it does instead of breaking inside the
-   word. --stat-word is the word's length in characters, set by the page;
+   word. --stat-word is the word's length in characters, set by the page's
+   data-stat-word (below: no page carries a style attribute, t35393);
    1.1em a character covers this face's widest words ("Computed" is 8.55em). */
 .stat__v { font-family: var(--font-display); font-weight: 800;
   font-size: min(clamp(1.45rem, 1.1rem + 1.5vw, 2.05rem),
     (100cqi - 2 * var(--stat-pad) - 2px) / (var(--stat-word, 8) * 1.1));
   letter-spacing: -0.03em; line-height: 1.08; text-wrap: balance;
   font-variant-numeric: lining-nums; }
+/* --stat-word from data-stat-word, 1 to 24 (STAT_WORD_MAX in work/[slug].astro). */
+.stat__v[data-stat-word="1"] { --stat-word: 1; }
+.stat__v[data-stat-word="2"] { --stat-word: 2; }
+.stat__v[data-stat-word="3"] { --stat-word: 3; }
+.stat__v[data-stat-word="4"] { --stat-word: 4; }
+.stat__v[data-stat-word="5"] { --stat-word: 5; }
+.stat__v[data-stat-word="6"] { --stat-word: 6; }
+.stat__v[data-stat-word="7"] { --stat-word: 7; }
+.stat__v[data-stat-word="8"] { --stat-word: 8; }
+.stat__v[data-stat-word="9"] { --stat-word: 9; }
+.stat__v[data-stat-word="10"] { --stat-word: 10; }
+.stat__v[data-stat-word="11"] { --stat-word: 11; }
+.stat__v[data-stat-word="12"] { --stat-word: 12; }
+.stat__v[data-stat-word="13"] { --stat-word: 13; }
+.stat__v[data-stat-word="14"] { --stat-word: 14; }
+.stat__v[data-stat-word="15"] { --stat-word: 15; }
+.stat__v[data-stat-word="16"] { --stat-word: 16; }
+.stat__v[data-stat-word="17"] { --stat-word: 17; }
+.stat__v[data-stat-word="18"] { --stat-word: 18; }
+.stat__v[data-stat-word="19"] { --stat-word: 19; }
+.stat__v[data-stat-word="20"] { --stat-word: 20; }
+.stat__v[data-stat-word="21"] { --stat-word: 21; }
+.stat__v[data-stat-word="22"] { --stat-word: 22; }
+.stat__v[data-stat-word="23"] { --stat-word: 23; }
+.stat__v[data-stat-word="24"] { --stat-word: 24; }
 .stat__l { margin-top: var(--sp-3); font-size: var(--t--1); color: var(--muted); line-height: 1.4; }
 
 /* A figure's link to the line of evidence behind it (t23334). */

@@ -44,7 +44,7 @@ const url = (path: string) => `${business.url}${path}`;
           <span class="section-head__log">// policy</span>
         </div>
         <h2>Read-only, key-free, static.</h2>
-        <ul style="line-height:1.8;">
+        <ul class="dev-list">
           <li><strong>No authentication.</strong> No keys, no accounts, no sign-up. Every URL on this page answers <code>200</code> to anyone.</li>
           <li><strong>Read-only.</strong> Only <code>GET</code> exists — there are no write operations anywhere in this API.</li>
           <li><strong>Static files.</strong> Responses are generated at build time and change only at deploy, so cache them freely; there is no rate limit beyond common sense on a shared host.</li>
@@ -129,13 +129,13 @@ const url = (path: string) => `${business.url}${path}`;
         </p>
       </div>
 
-      <div class="section-head" style="margin-top:var(--sp-10);">
+      <div class="section-head section-head--spaced">
         <div class="section-head__top">
           <p class="eyebrow">Full-text guides & feeds</p>
           <span class="section-head__log">// for humans, agents and crawlers</span>
         </div>
         <h2>The whole site, in one file if you want it.</h2>
-        <ul style="line-height:1.9;">
+        <ul class="dev-list dev-list--files">
           <li><a class="tlink" href="/llms.txt">/llms.txt</a> — short plain-text guide to the business and this site, written for LLMs and agents.</li>
           <li><a class="tlink" href="/llms-full.txt">/llms-full.txt</a> — the complete site text in one file, each section headed with its canonical URL.</li>
           <li><a class="tlink" href="/work/feed.json">/work/feed.json</a> and <a class="tlink" href="/work/rss.xml">/work/rss.xml</a> — case studies, full content, not excerpts.</li>
@@ -145,7 +145,7 @@ const url = (path: string) => `${business.url}${path}`;
         </ul>
       </div>
 
-      <div class="section-head" style="margin-top:var(--sp-10);">
+      <div class="section-head section-head--spaced">
         <div class="section-head__top">
           <p class="eyebrow">Agent manifest</p>
           <span class="section-head__log">// capabilities & permissions</span>
@@ -228,4 +228,8 @@ const url = (path: string) => `${business.url}${path}`;
 .ep__fields dd { margin: var(--sp-1) 0 0; color: var(--muted); font-size: var(--t--1); line-height: 1.55; max-width: 64ch; }
 .ep__fields dd span { display: block; overflow-wrap: anywhere; }
 .ep__fields dd span:not(:first-child) { margin-top: var(--sp-1); }
+/* Once inline style attributes: no page may carry one (style-src-attr 'none', t35393). */
+.dev-list { line-height: 1.8; }
+.dev-list.dev-list--files { line-height: 1.9; }
+.section-head.section-head--spaced { margin-top: var(--sp-10); }
 </style>
