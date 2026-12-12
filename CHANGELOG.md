@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.12.1 — 12 December 2026
+
+Every page now refuses injected styling, while keeping the same appearance across all 70 checked page views.
+
+
 ## v2026.12.10.1 — 10 December 2026
 
 Mail to automancer.uk is delivered only over encrypted connections by mail services that follow the domain’s security policy.
