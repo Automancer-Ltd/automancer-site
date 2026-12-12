@@ -34,11 +34,15 @@ export async function getStaticPaths() {
 const { entry, next } = Astro.props;
 const { Content, headings } = await render(entry);
 const d = entry.data;
+const STAT_WORD_MAX = 24;
 // Break a figure at spaces so a price range always stays together. The
 // longest run also sets how much to scale the figure in a narrow cell.
 const figures = d.stats.map((stat) => {
   const parts = stat.v.split(/(\s+)/);
   const longest = Math.max(1, ...parts.map((part) => [...part.trim()].length));
+  // No page may carry a style attribute (style-src-attr 'none', t35393): stat-band.css sets
+  // --stat-word for each length up to STAT_WORD_MAX from data-stat-word.
+  if (longest > STAT_WORD_MAX) throw new Error(`${entry.id}: "${stat.v}" has a ${longest}-character word; stat-band.css sets --stat-word up to ${STAT_WORD_MAX}`);
   return { ...stat, parts, longest };
 });
 // Notes after the sector, in order. The text keeps the '· ' separators the page
@@ -91,7 +95,7 @@ const fromThisWork = notesCitingStudy(entry.id, (await getNotes()).map((n) => ({
             <ul class="statband case-opening__figures" role="list" aria-label="Case study figures">
               {figures.map((s) => (
                 <li class="stat">
-                  <div class="stat__v" style={`--stat-word: ${s.longest}`}>{s.parts.map((part) => part.trim() ? <span>{part}</span> : part)}</div>
+                  <div class="stat__v" data-stat-word={s.longest}>{s.parts.map((part) => part.trim() ? <span>{part}</span> : part)}</div>
                   <div class="stat__l">{s.l}</div>
                   {s.claims.length > 0 && (
                     <a class="stat__src" href={`#${evidenceAnchor(s.claims)}`} aria-label={`Source for ${s.v}`}>Source<span aria-hidden="true"> ↓</span></a>
@@ -120,7 +124,7 @@ const fromThisWork = notesCitingStudy(entry.id, (await getNotes()).map((n) => ({
     {sourced.length > 0 && (
       <section class="section on-near evidence" id={SOURCES_ANCHOR} aria-labelledby="sources-title">
         <div class="wrap">
-          <p class="sys" style="margin-bottom: var(--sp-3)">// sources</p>
+          <p class="sys study-label">// sources</p>
           <h2 class="evidence__title" id="sources-title">Where these numbers come from</h2>
           <p class="evidence__intro">{SOURCES_INTRO}</p>
           <ol class="evidence__list">
@@ -144,11 +148,11 @@ const fromThisWork = notesCitingStudy(entry.id, (await getNotes()).map((n) => ({
         <div class="case-notes">
           <NoteCards title="Field notes from this work" notes={fromThisWork} marker="note-links" />
         </div>
-        <div class="rule--spectral" style="margin-bottom: clamp(2.5rem,5vw,4rem)"></div>
-        <div style="display:flex; flex-wrap:wrap; gap:var(--sp-8); justify-content:space-between; align-items:flex-end;">
-          <div style="max-width: 40ch;">
-            <p class="sys" style="margin-bottom: var(--sp-3)">Next case study</p>
-            <a href={`/work/${next.id}/`} class="case-card__title tlink" style="display:inline-block">{next.data.headline ?? next.data.title}</a>
+        <div class="rule--spectral study-next__rule"></div>
+        <div class="study-next">
+          <div class="study-next__main">
+            <p class="sys study-label">Next case study</p>
+            <a href={`/work/${next.id}/`} class="case-card__title tlink study-next__title">{next.data.headline ?? next.data.title}</a>
           </div>
           <a href="/work/" class="arrow-link">All work <span class="btn__arrow">→</span></a>
         </div>
@@ -255,4 +259,10 @@ const fromThisWork = notesCitingStudy(entry.id, (await getNotes()).map((n) => ({
   .case-meta__lead { display: none; }
   .case-meta__more { margin-inline-start: .5rem; }
 }
+/* Once inline style attributes: no page may carry one (style-src-attr 'none', t35393). */
+.sys.study-label { margin-bottom: var(--sp-3); }
+.rule--spectral.study-next__rule { margin-bottom: clamp(2.5rem,5vw,4rem); }
+.study-next { display: flex; flex-wrap: wrap; gap: var(--sp-8); justify-content: space-between; align-items: flex-end; }
+.study-next__main { max-width: 40ch; }
+.case-card__title.study-next__title { display: inline-block; }
 </style>

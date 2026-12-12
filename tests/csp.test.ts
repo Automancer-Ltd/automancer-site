@@ -16,7 +16,9 @@
  *     (t27305), so Cloudflare's script never shares a page with the form;
  *   - a page lets plain strings into HTML or script sinks or creates a
  *     Trusted Types policy;
- *   - inline styles are blocked or allowed without a hash;
+ *   - a <style> element runs without its hash, or any page allows or carries
+ *     a style attribute (t35393): an injected style="" could hide, cover or
+ *     restyle the page, so the browser refuses every one;
  *   - any source is a wildcard, plain http, or allows eval.
  *
  * The browser-level proof (a refused request actually being refused) is in
@@ -85,6 +87,10 @@ describe('page Content Security Policy', () => {
     expect(policy.get('default-src')).toEqual(["'none'"]);
     expect(policy.get('base-uri')).toEqual(["'self'"]);
     expect(policy.get('script-src-attr')).toEqual(["'none'"]);
+    expect(policy.get('style-src-attr')).toEqual(["'none'"]);
+    // The browser would drop one, so the page would not look as built.
+    const styled = page.doc.querySelectorAll('[style]').map((el) => `<${el.rawTagName} style="${el.getAttribute('style')}">`);
+    expect(styled, `${route} carries a style attribute the browser refuses`).toEqual([]);
     // Trusted Types: no page can create a policy or write strings to script sinks.
     expect(policy.get('require-trusted-types-for')).toEqual(["'script'"]);
     expect(policy.get('trusted-types')).toEqual(["'none'"]);

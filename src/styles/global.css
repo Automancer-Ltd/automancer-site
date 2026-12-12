@@ -521,6 +521,7 @@ strong { font-weight: 600; color: inherit; }
   animation: marquee 46s linear infinite;
 }
 .proof-strip:hover .proof-strip__track { animation-play-state: paused; }
+.proof-strip__item-group { display: inline-flex; align-items: center; gap: var(--sp-8); }
 .proof-strip__item { display: inline-flex; align-items: center; gap: var(--sp-3); }
 .proof-strip__item b { color: var(--g-200); font-weight: 500; }
 .proof-strip__dot { --bead: .5em; --bead-slide: 3.5s; --bead-pulse: 2.2s; }
@@ -551,6 +552,7 @@ strong { font-weight: 600; color: inherit; }
 /* A logotype, like .nav__wordmark: it keeps its drawn size when text is enlarged. */
 .footer__word { font-family: var(--font-display); font-weight: 800; font-size: min(1.2rem, 19.2px); letter-spacing: -0.03em; }
 .footer__addr { color: var(--muted); font-size: var(--t--1); line-height: 1.8; max-width: 32ch; }
+.footer__addr.footer__addr--tagline { margin-top: var(--sp-5); }
 .footer__addr a {
   display: inline-flex; align-items: center;
   min-height: 24px; min-width: 24px;

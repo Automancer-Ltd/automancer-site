@@ -121,6 +121,11 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
 ## Contracts the tests hold
 
 - No first-party browser storage (`tests/no-browser-storage.test.ts`).
+- No page carries a `style` attribute, and every page's policy refuses one (`style-src-attr 'none'`,
+  t35393; `tests/csp.test.ts`): style an element through a class in the page's stylesheet, and
+  from a script through `element.style` or `hidden` (the policy does not govern the CSSOM), never
+  `setAttribute('style', …)`. A fenced code block in a note would bring Shiki's inline colours
+  (the build warns about it): switch Astro's highlighter to class-based output first.
 - Pages may contact only this site; `/contact/` adds the enquiry API and the security check frame
   on `check.automancer.uk`. No page runs a script from another origin: Cloudflare Turnstile runs
   only in that frame, which the edge Worker serves (`securityCheck()`, t27305), so it can never

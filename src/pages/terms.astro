@@ -18,7 +18,7 @@ const lastUpdated = staticPages.find((p) => p.path === '/terms/')!.lastUpdated!;
   </section>
 
   <section class="section on-dark">
-    <div class="wrap wrap--text prose" style="margin-inline:auto">
+    <div class="wrap wrap--text prose legal-prose">
       <p class="sys sys--spectral"><Bead />Last updated: <time datetime="2026-07-03">{lastUpdated}</time></p>
 
       <h2>Who we are</h2>
@@ -66,3 +66,8 @@ const lastUpdated = staticPages.find((p) => p.path === '/terms/')!.lastUpdated!;
     </div>
   </section>
 </BaseLayout>
+
+<style is:global>
+/* Once inline style attributes: no page may carry one (style-src-attr 'none', t35393). */
+.prose.legal-prose { margin-inline: auto; }
+</style>

@@ -320,7 +320,7 @@ describe('client-side validation moves focus to the first invalid field', () => 
 
     email.value = 'visitor+enquiry@example.test';
     await page.submit();
-    expect(page.window.document.querySelector<HTMLElement>('#form-confirm')!.style.display).toBe('block');
+    expect(page.window.document.querySelector<HTMLElement>('#form-confirm')!.hidden).toBe(false);
     expect(page.requests).toHaveLength(1);
     expect(JSON.parse(page.requests[0]).email).toBe('visitor+enquiry@example.test');
     expect(email.hasAttribute('aria-invalid')).toBe(false);

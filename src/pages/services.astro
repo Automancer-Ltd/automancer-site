@@ -105,7 +105,7 @@ const onTheseServices = notesNamingServices(
             </p>
             <h2 class="offer__name" id={`offer-name-${i + 1}`}>{o.name}</h2>
             <p class="offer__price">
-              <span class="offer__amt">{o.amt}</span>{o.per && <span class="offer__amt" style="font-size:var(--t-1)">{o.per}</span>}
+              <span class="offer__amt">{o.amt}</span>{o.per && <span class="offer__amt offer__amt--per">{o.per}</span>}
               <span class="note">{o.note}</span>
               <span class="offer__rule" aria-hidden="true"></span>
             </p>
@@ -422,4 +422,6 @@ const onTheseServices = notesNamingServices(
 .faq__a { padding-bottom: var(--sp-6); color: var(--muted); max-width: 62ch; }
 .on-paper .faq__a { color: var(--muted-dark); }
 .faq details[open] .faq__a { animation: reveal-up var(--dur-2) var(--ease-out-expo) both; }
+/* Once inline style attributes: no page may carry one (style-src-attr 'none', t35393). */
+.offer__amt.offer__amt--per { font-size: var(--t-1); }
 </style>

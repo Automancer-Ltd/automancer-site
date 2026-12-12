@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allHtmlFiles, contentPages, readDistFile, resolveInDist } from './support/dist';
+import { contentPages, readDistFile, resolveInDist } from './support/dist';
 
 const services = contentPages().find((page) => page.route === '/services/');
 const css = services?.doc.querySelectorAll('link[rel="stylesheet"][href], style').map((tag) => {
@@ -97,27 +97,5 @@ describe('muted body-secondary on paper vs dark', () => {
   ])('meets WCAG AA on the %s surface', (_name, textSelector, surfaceSelector) => {
     const ratio = contrast(declaration(textSelector, 'color'), declaration(surfaceSelector, 'background'));
     expect(ratio, `${textSelector} on ${surfaceSelector} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
-  });
-});
-
-describe('paper surfaces never inline the dark-surface --muted token', () => {
-  const INLINE_MUTED = /color\s*:\s*var\(--muted\)/;
-
-  it('no page inlines color:var(--muted) inside a paper surface', () => {
-    let examined = 0;
-    for (const page of allHtmlFiles()) {
-      if (page.isRedirectStub) continue;
-      for (const paper of page.doc.querySelectorAll('.on-paper, .on-paper-2')) {
-        for (const el of paper.querySelectorAll('[style]')) {
-          examined += 1;
-          const style = el.getAttribute('style') ?? '';
-          expect(
-            INLINE_MUTED.test(style),
-            `${page.route}: ${el.tagName.toLowerCase()} inlines --muted on paper ("${style}")`
-          ).toBe(false);
-        }
-      }
-    }
-    expect(examined, 'no inlined styles on paper — instrument saw nothing').toBeGreaterThan(0);
   });
 });

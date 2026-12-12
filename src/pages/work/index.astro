@@ -56,7 +56,7 @@ const sourcesHref = (e: (typeof studies)[number]) => (evidenceRows(e.data).lengt
 
   <section class="section on-near">
     <div class="wrap">
-      <div class="honesty reveal" style="margin-bottom: clamp(2.5rem, 5vw, 4rem);">
+      <div class="honesty honesty--work reveal">
         <span class="honesty__mark">// honesty note</span>
         <p>
           Every case study here is anonymised at launch, while we get sign-off from each client to
@@ -162,4 +162,6 @@ const sourcesHref = (e: (typeof studies)[number]) => (evidenceRows(e.data).lengt
   @media print {
     .work-directory { display: none; }
   }
+/* Once inline style attributes: no page may carry one (style-src-attr 'none', t35393). */
+.honesty.honesty--work { margin-bottom: clamp(2.5rem, 5vw, 4rem); }
 </style>

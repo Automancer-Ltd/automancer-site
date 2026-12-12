@@ -138,17 +138,17 @@ Astro.csp!.insertDirective(`connect-src ${new URL(ENDPOINT_URL).origin}`);
                  Its name, id and label carry no word autofill keys on (t30551): named "website",
                  autofill or a password manager could fill it, and the API answers a filled trap
                  with a fake success and drops the enquiry. tests/contact-errors.test.ts holds this. -->
-            <div aria-hidden="true" style="position:absolute; left:-9999px; top:auto; width:1px; height:1px; overflow:hidden;">
+            <div aria-hidden="true" class="form-trap">
               <label for="leave-blank">Leave this field blank</label>
               <input type="text" id="leave-blank" name="leave_blank" tabindex="-1" autocomplete="off" />
             </div>
 
             <div class="field form-security">
-              <span class="sys" style="color:var(--muted)">Security check</span>
+              <span class="sys form-security__label">Security check</span>
               <div class="turnstile-slot"></div>
             </div>
 
-            <p id="form-error" class="form__micro" style="display:none; color:var(--spec-1)" role="alert"></p>
+            <p id="form-error" class="form__micro form-error" role="alert" hidden></p>
 
             <!-- Disabled until the script below takes over: with no action, a no-JS submit
                  would POST the enquiry to GitHub Pages and lose it. -->
@@ -169,8 +169,8 @@ Astro.csp!.insertDirective(`connect-src ${new URL(ENDPOINT_URL).origin}`);
             </p>
           </form>
 
-          <div id="form-confirm" class="form-confirm" style="display:none" role="status" aria-live="polite">
-            <p class="sys sys--spectral" style="margin-bottom: var(--sp-4)"><Bead />received</p>
+          <div id="form-confirm" class="form-confirm" role="status" aria-live="polite" hidden>
+            <p class="sys sys--spectral contact-label"><Bead />received</p>
             <h2 tabindex="-1">Thanks — that's landed with Waseem.</h2>
             <p>
               He reads these himself, and you'll get a personal reply. We promise a meeting within one
@@ -180,7 +180,7 @@ Astro.csp!.insertDirective(`connect-src ${new URL(ENDPOINT_URL).origin}`);
         </div>
         <div>
           <div class="promise reveal">
-            <p class="sys sys--spectral" style="margin-bottom: var(--sp-4)"><Bead />the one-week promise</p>
+            <p class="sys sys--spectral contact-label"><Bead />the one-week promise</p>
             <p class="promise__big">1 week<span class="u">to a meeting, from first contact</span></p>
             <p>
               Not a number in the diary three weeks out, not an automated "someone will be in touch" —
@@ -188,7 +188,7 @@ Astro.csp!.insertDirective(`connect-src ${new URL(ENDPOINT_URL).origin}`);
               behind the scenes, but a human makes every decision and takes every call.
             </p>
           </div>
-          <p class="form__micro" style="margin-top: var(--sp-6);">
+          <p class="form__micro contact-where">
             Based in Bradford · Leeds · Manchester · UK-wide, remote-first.
           </p>
         </div>
@@ -215,7 +215,7 @@ Astro.csp!.insertDirective(`connect-src ${new URL(ENDPOINT_URL).origin}`);
           </div>
         ))}
       </div>
-      <p class="form__micro" style="margin-top: var(--sp-8)">
+      <p class="form__micro contact-close">
         That's it. No funnel, no pressure, no "book a slot with a bot". Just tell us what's wrong and
         let a human sort it.
       </p>
@@ -391,4 +391,11 @@ Astro.csp!.insertDirective(`connect-src ${new URL(ENDPOINT_URL).origin}`);
 .step-num__n::before { counter-increment: st; content: "0" counter(st); }
 .step-num h3 { font-size: var(--t-1); }
 .step-num p { color: var(--muted); margin-top: var(--sp-2); max-width: 56ch; }
+/* Once inline style attributes: no page may carry one (style-src-attr 'none', t35393). */
+.form-trap { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+.form-security .form-security__label { color: var(--muted); }
+.form__micro.form-error { color: var(--spec-1); }
+.sys.contact-label { margin-bottom: var(--sp-4); }
+.form__micro.contact-where { margin-top: var(--sp-6); }
+.form__micro.contact-close { margin-top: var(--sp-8); }
 </style>

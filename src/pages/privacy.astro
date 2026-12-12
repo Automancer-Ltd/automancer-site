@@ -29,7 +29,7 @@ const lastUpdated = staticPages.find((p) => p.path === '/privacy/')!.lastUpdated
   </section>
 
   <section class="section on-dark">
-    <div class="wrap wrap--text prose" style="margin-inline:auto">
+    <div class="wrap wrap--text prose legal-prose">
       <p class="sys sys--spectral"><Bead />Last updated: {lastUpdated}</p>
 
       <h2>The short version</h2>
@@ -264,3 +264,8 @@ const lastUpdated = staticPages.find((p) => p.path === '/privacy/')!.lastUpdated
     </div>
   </section>
 </BaseLayout>
+
+<style is:global>
+/* Once inline style attributes: no page may carry one (style-src-attr 'none', t35393). */
+.prose.legal-prose { margin-inline: auto; }
+</style>
