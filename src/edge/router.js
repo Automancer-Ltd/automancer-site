@@ -1,10 +1,10 @@
 import { frameLifecycle, newerRelease, pageMachine, purgeRelease, reportLifecycle } from './lifecycles.ts';
 import { initialTransition } from 'xstate';
-import { KEPT_TAG, PURGE_URL, workersStore } from './store.ts';
+import { KEPT_TAG, PURGE_URL, workersStore, PurgeFailed } from './store.ts';
 export { KEPT_TAG, PURGE_URL };
-import { UploadFailed, ReportTooLarge, InvalidEnvelope, UnsignedReport } from './failures.ts';
-import { Effect, Option } from 'effect';
-import { browserEvent, emptyDiagnostic, envelopeHeader, itemHeader, keySet, storedHeaders, pageHeader, tokenClaims, tokenHeader } from './schema.ts';
+import { BadOrigin, InvalidReleaseToken, UnauthorizedWorkflow, PurgeNotConfigured, PagesUnavailable, UploadFailed, ReportTooLarge, InvalidEnvelope, UnsignedReport } from './failures.ts';
+import { Context as Services, Effect, Option } from 'effect';
+import { reportException, reportFrame, browserEvent, emptyDiagnostic, envelopeHeader, itemHeader, keySet, storedHeaders, pageHeader, tokenClaims, tokenHeader } from './schema.ts';
 
 // Edge Worker in front of GitHub Pages for automancer.uk (route automancer.uk/*).
 //
@@ -63,8 +63,8 @@ import { browserEvent, emptyDiagnostic, envelopeHeader, itemHeader, keySet, stor
 // certificate behind Cloudflare's proxy: every renewal meant hours with the
 // proxy off, and a missed one would have answered 526 on every page.
 //
-// It runs as this ES module, byte for byte, on the Workers runtime of the
-// compatibility date in ops/edge/deploy.sh (t21891). Until then it ran as a
+// The build bundles this module into ops/edge/worker.js. Cloudflare runs those
+// exact bytes with the compatibility date in ops/edge/release.ts (t21891). Until then it ran as a
 // rewritten service-worker script with no date, on the 2021 runtime.
 //
 // The type checker reads this file as it reads src/ (checkJs, t29853). The web platform's types
@@ -411,21 +411,23 @@ function reportNumber(value) {
 
 /**
  * Rebuild the report at the egress boundary, even if browser-side filtering changes.
- * @param {Record<string, any>} event the page's report: untrusted JSON, every field checked before use
+ * @param {NonNullable<ReturnType<typeof browserEvent>>} event the page's report: untrusted JSON, every field checked before use
  * @param {string | undefined} eventId
  * @param {string | null} userAgent
  */
 function reportEvent(event, eventId, userAgent) {
-  if (!Array.isArray(event.exception?.values)) return null;
   const path = reportPath(event.request?.url);
   const page = path && REPORT_PAGE.test(path) ? path : undefined;
   const values = [];
-  for (const exception of event.exception.values) {
-    if (!exception || typeof exception !== 'object' || Array.isArray(exception)) continue;
+  for (const value of event.exception.values) {
+    const exception = Option.getOrNull(reportException(value));
+    if (!exception) continue;
     const frames = [];
-    if (Array.isArray(exception.stacktrace?.frames)) {
-      for (const frame of exception.stacktrace.frames) {
-        const file = reportPath(frame?.filename);
+    if (exception.stacktrace?.frames) {
+      for (const raw of exception.stacktrace.frames) {
+        const frame = Option.getOrNull(reportFrame(raw));
+        if (!frame) continue;
+        const file = reportPath(frame.filename);
         if (!file || (file !== page && !REPORT_SCRIPT.test(file))) continue;
         const lineno = reportNumber(frame.lineno);
         const colno = reportNumber(frame.colno);
@@ -435,7 +437,7 @@ function reportEvent(event, eventId, userAgent) {
     }
     const mechanism = exception.mechanism;
     values.push({
-      type: ERROR_TYPES.has(exception.type) ? exception.type : 'Error',
+      type: typeof exception.type === 'string' && ERROR_TYPES.has(exception.type) ? exception.type : 'Error',
       value: 'Browser script error',
       mechanism: mechanism && typeof mechanism === 'object' ? {
         type: 'generic',
@@ -586,28 +588,30 @@ function reportRefusal(failure) {
  * @param {Request} request
  * @param {Env | undefined} env
  */
-async function errorReport(request, env) {
-  if (request.method !== 'POST') {
-    const res = problem(405, 'Method Not Allowed', 'Error reports are posted here by this site’s pages.', ERROR_TUNNEL);
-    res.headers.set('Allow', 'POST');
-    return res;
-  }
-  // A browser names the page's origin on every POST; another site's page names its own.
-  if (request.headers.get('Origin') !== ORIGIN) {
-    return problem(403, 'Forbidden', 'Only pages on automancer.uk post error reports here.', ERROR_TUNNEL);
-  }
-  const limit = env?.ERROR_REPORTS;
-  const count = limit ? Effect.promise(() => limit.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' }).then(r => r.success))
-    : Effect.succeed(true);
-  return Effect.runPromise(reportLifecycle(count, prepareReport(request, env?.SENTRY_KEY).pipe(
-    Effect.catch(failure => Effect.succeed(reportRefusal(failure))),
-  ), bytes => Effect.promise(() => forwardReport(bytes)), () => {
-    const res = problem(429, 'Too Many Requests', 'Too many error reports from one visitor. The report was not kept.', ERROR_TUNNEL);
-    res.headers.set('Retry-After', String(RATE_LIMITED_FOR_SECS));
-    // The Sentry SDK stops sending every kind of report for this long.
-    res.headers.set('X-Sentry-Rate-Limits', `${RATE_LIMITED_FOR_SECS}::organization`);
-    return res;
-  }));
+function errorReport(request, env) {
+  return Effect.gen(function* () {
+    if (request.method !== 'POST') {
+      const res = problem(405, 'Method Not Allowed', 'Error reports are posted here by this site’s pages.', ERROR_TUNNEL);
+      res.headers.set('Allow', 'POST');
+      return res;
+    }
+    // A browser names the page's origin on every POST; another site's page names its own.
+    if (request.headers.get('Origin') !== ORIGIN) {
+      return problem(403, 'Forbidden', 'Only pages on automancer.uk post error reports here.', ERROR_TUNNEL);
+    }
+    const limit = env?.ERROR_REPORTS;
+    const count = limit ? Effect.promise(() => limit.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' }).then(r => r.success))
+      : Effect.succeed(true);
+    return yield* reportLifecycle(count, prepareReport(request, env?.SENTRY_KEY).pipe(
+      Effect.catch(failure => Effect.succeed(reportRefusal(failure))),
+    ), bytes => Effect.promise(() => forwardReport(bytes)), () => {
+      const res = problem(429, 'Too Many Requests', 'Too many error reports from one visitor. The report was not kept.', ERROR_TUNNEL);
+      res.headers.set('Retry-After', String(RATE_LIMITED_FOR_SECS));
+      // The Sentry SDK stops sending every kind of report for this long.
+      res.headers.set('X-Sentry-Rate-Limits', `${RATE_LIMITED_FOR_SECS}::organization`);
+      return res;
+    });
+  });
 }
 
 /** @param {Uint8Array<ArrayBuffer>} bytes */
@@ -716,29 +720,22 @@ export const releaseWorkflow = (claims) =>
  * @param {Request} request
  * @param {Env | undefined} env
  */
-async function releaseHook(request, env) {
-  if (request.method !== 'POST') {
-    const res = problem(405, 'Method Not Allowed', 'A release workflow of this site posts here when its release is live.', RELEASE_HOOK);
-    res.headers.set('Allow', 'POST');
-    return res;
-  }
-  const claims = await githubClaims(request.headers.get('Authorization'));
-  if (!claims) {
-    const res = problem(401, 'Unauthorized', `Send a GitHub Actions identity token minted for ${RELEASE_AUDIENCE}.`, RELEASE_HOOK);
-    res.headers.set('WWW-Authenticate', 'Bearer');
-    return res;
-  }
-  if (!releaseWorkflow(claims)) {
-    return problem(403, 'Forbidden', `Only ${RELEASE_WORKFLOWS.join(' and ')} clear the pages kept at the edge.`, RELEASE_HOOK);
-  }
-  if (!env?.EDGE_PURGE_TOKEN) {
-    return problem(503, 'Service Unavailable', 'Clearing kept pages is not set up on this edge. Nothing was cleared.', RELEASE_HOOK);
-  }
-  const store = workersStore(undefined, env.EDGE_PURGE_TOKEN);
-  const purged = await Effect.runPromise(purgeRelease(store));
-  if (!purged) return problem(502, 'Upstream error', 'Cloudflare did not clear the kept pages. Nothing was cleared.', RELEASE_HOOK);
-  return new Response(`${JSON.stringify({ cleared: KEPT_TAG, workflow: claims.workflow_ref, sha: claims.sha })}\n`, {
-    status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+function releaseHook(request, env) {
+  return Effect.gen(function* () {
+    if (request.method !== 'POST') {
+      const res = problem(405, 'Method Not Allowed', 'A release workflow of this site posts here when its release is live.', RELEASE_HOOK);
+      res.headers.set('Allow', 'POST');
+      return res;
+    }
+    const claims = yield* Effect.promise(() => githubClaims(request.headers.get('Authorization')));
+    if (!claims) return yield* new InvalidReleaseToken();
+    if (!releaseWorkflow(claims)) return yield* new UnauthorizedWorkflow();
+    if (!env?.EDGE_PURGE_TOKEN) return yield* new PurgeNotConfigured();
+    const store = workersStore(undefined, env.EDGE_PURGE_TOKEN);
+    if (!(yield* purgeRelease(store))) return yield* new PurgeFailed();
+    return new Response(`${JSON.stringify({ cleared: KEPT_TAG, workflow: claims.workflow_ref, sha: claims.sha })}\n`, {
+      status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    });
   });
 }
 
@@ -1617,7 +1614,7 @@ export async function checkPolicy(parent) {
  * @param {Request} request
  * @param {Env} [env]
  */
-export async function securityCheck(request, env) {
+function checkFrame(request, env) {
   const url = new URL(request.url);
   const asked = env?.CHECK_PARENT;
   const parent = asked && CHECK_HTML_PARENT.test(asked) ? asked : CHECK_PARENT;
@@ -1630,7 +1627,7 @@ export async function securityCheck(request, env) {
     'X-Robots-Tag': 'noindex',
     'Cache-Control': 'no-cache',
   });
-  return Effect.runPromise(frameLifecycle(request, Effect.promise(async () => {
+  return frameLifecycle(request, Effect.promise(async () => {
     headers.set('Content-Type', 'text/html; charset=utf-8');
     headers.set('Content-Security-Policy', await checkPolicy(parent));
     const body =
@@ -1653,7 +1650,12 @@ export async function securityCheck(request, env) {
     headers.set('Content-Type', 'text/plain; charset=utf-8');
     headers.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
     return new Response(request.method === 'HEAD' ? null : 'Not found\n', { status: 404, headers });
-  }));
+  });
+}
+
+/** @param {Request} request @param {Env} [env] */
+export function securityCheck(request, env) {
+  return Effect.runPromise(checkFrame(request, env));
 }
 
 // The MTA-STS policy of automancer.uk (RFC 8461, t29449). automancer.uk is also the business's
@@ -1732,23 +1734,59 @@ export function mtaStsPolicy(request) {
   return new Response(request.method === 'HEAD' ? null : MTA_STS_POLICY, { status: 200, headers });
 }
 
-export default {
-  /**
-   * @param {EdgeRequest} request
-   * @param {Env} [env]
-   * @param {Context} [ctx]
-   */
-  async fetch(request, env, ctx) {
+// Defaults are stateless. Secrets, requests and cache operations stay scoped
+// to this invocation. Tests can replace a service without changing fetch.
+const Pages = Services.Reference('site/Pages', { defaultValue: () => ({ file: fetchPageFile, request: pagesRequest }) });
+const Compression = Services.Reference('site/Compression', { defaultValue: () => brotliCopy });
+const Kept = Services.Reference('site/Kept', { defaultValue: () => ({ page: keptPage, release: releaseHook }) });
+const Reports = Services.Reference('site/Reports', { defaultValue: () => errorReport });
+const Frame = Services.Reference('site/Frame', { defaultValue: () => checkFrame });
+const Mail = Services.Reference('site/Mail', { defaultValue: () => mtaStsPolicy });
+const Site = Services.Reference('site/Router', { defaultValue: () => respond });
+
+/** @param {BadOrigin | PagesUnavailable | InvalidReleaseToken | UnauthorizedWorkflow | PurgeNotConfigured | PurgeFailed} error
+ * @param {string} path */
+function refusal(error, path) {
+  switch (error._tag) {
+    case 'BadOrigin': return problem(502, 'Upstream error', 'The static host sent this request somewhere else. Try again shortly.', path);
+    case 'PagesUnavailable': return problem(502, 'Upstream error', 'The static host could not be reached. Try again shortly.', path);
+    case 'InvalidReleaseToken': {
+      const res = problem(401, 'Unauthorized', `Send a GitHub Actions identity token minted for ${RELEASE_AUDIENCE}.`, RELEASE_HOOK);
+      res.headers.set('WWW-Authenticate', 'Bearer');
+      return res;
+    }
+    case 'UnauthorizedWorkflow':
+      return problem(403, 'Forbidden', `Only ${RELEASE_WORKFLOWS.join(' and ')} clear the pages kept at the edge.`, RELEASE_HOOK);
+    case 'PurgeNotConfigured':
+      return problem(503, 'Service Unavailable', 'Clearing kept pages is not set up on this edge. Nothing was cleared.', RELEASE_HOOK);
+    case 'PurgeFailed': return problem(502, 'Upstream error', 'Cloudflare did not clear the kept pages. Nothing was cleared.', RELEASE_HOOK);
+  }
+}
+
+/** @template T @param {() => Promise<T>} read */
+function fromOrigin(read) {
+  return Effect.tryPromise({ try: read, catch: () => new PagesUnavailable() });
+}
+
+/**
+ * @param {EdgeRequest} request
+ * @param {Env} [env]
+ * @param {Context} [ctx]
+ */
+export function route(request, env, ctx) {
+  return Effect.gen(function* () {
+    const url = new URL(request.url);
+    let out;
+    if (url.hostname === CHECK_HOST) out = yield* (yield* Frame)(request, env);
+    else if (url.hostname === MTA_STS_HOST) out = (yield* Mail)(request);
+    else out = secured(yield* (yield* Site)(request, env, ctx).pipe(
+      Effect.catch(error => Effect.succeed(refusal(error, url.pathname))),
+    ));
     const source = env?.EDGE_SOURCE;
-    const named = (/** @type {Response} */ out) => {
-      if (source && EDGE_SOURCE.test(source)) out.headers.set(EDGE_SOURCE_HEADER, source);
-      return out;
-    };
-    if (new URL(request.url).hostname === CHECK_HOST) return named(await securityCheck(request, env));
-    if (new URL(request.url).hostname === MTA_STS_HOST) return named(mtaStsPolicy(request));
-    return named(secured(await respond(request, env, ctx)));
-  },
-};
+    if (source && EDGE_SOURCE.test(source)) out.headers.set(EDGE_SOURCE_HEADER, source);
+    return out;
+  });
+}
 
 /**
  * `response`, marked for the browser to keep as the compression dictionary when it is one (DICTIONARY_PATH).
@@ -1764,104 +1802,108 @@ function asDictionary(pathname, response) {
  * @param {EdgeRequest} request
  * @param {Env | undefined} env
  * @param {Context | undefined} ctx
- * @returns {Promise<Response>}
  */
-async function respond(request, env, ctx) {
-  const url = new URL(request.url);
-  if (ALIASES.has(url.hostname)) return Response.redirect(atOrigin(url.pathname, url.search).toString(), 301);
-  if (url.protocol === 'http:') {
-    url.protocol = 'https:';
-    return Response.redirect(url.toString(), 301);
-  }
-  if (url.pathname === ERROR_TUNNEL) return errorReport(request, env);
-  if (url.pathname === RELEASE_HOOK) return releaseHook(request, env);
-  const moved = legacyRedirect(url.pathname);
-  if (moved) return Response.redirect(atOrigin(moved, url.search).toString(), 301);
-  const accept = request.headers.get('Accept') ?? '';
-  const isApi = url.pathname.startsWith('/api/');
-  const readOnly = request.method === 'GET' || request.method === 'HEAD';
-
-  if (isApi && !readOnly) {
-    const res = problem(405, 'Method Not Allowed', 'This API is read-only: only GET and HEAD exist.', url.pathname);
-    res.headers.set('Allow', 'GET, HEAD');
-    return res;
-  }
-
-  // Cloudflare rewrites the Accept-Encoding a Worker sees (a client that sent only `gzip` arrives
-  // taking br too) and keeps what the client sent in cf.clientAcceptEncoding. Reading the header
-  // alone sent Brotli to gzip-only clients, which Cloudflare then had to decode for them and,
-  // under no-transform, could not compress again: 74,290 B for the home page instead of 18,809 B
-  // (production, 22 Nov 2026, rolled back within minutes).
-  const clientEncoding = request.cf?.clientAcceptEncoding ?? request.headers.get('Accept-Encoding');
-  const useBrotli = readOnly && !request.headers.has('Range') && acceptsBrotli(clientEncoding);
-
-  const twin = readOnly && prefers(accept, 'text/markdown', 'text/html') ? twinPath(url.pathname) : null;
-  if (twin) {
-    const file = useBrotli ? brotliFile(twin) : null;
-    const copy = file ? await brotliCopy(request, twin, file, null) : null;
-    if (copy) {
-      copy.headers.set('Content-Location', twin);
-      copy.headers.set('Accept-Ranges', 'none');
-      return copy;
+function respond(request, env, ctx) {
+  return Effect.gen(function* () {
+    const url = new URL(request.url);
+    if (ALIASES.has(url.hostname)) return Response.redirect(atOrigin(url.pathname, url.search).toString(), 301);
+    if (url.protocol === 'http:') {
+      url.protocol = 'https:';
+      return Response.redirect(url.toString(), 301);
     }
-    // Negotiation serves the whole twin. Revalidate against the twin itself, without asking
-    // Pages for a byte range in its choice of content coding.
-    const res = await fetch(pagesRequest(atPages(twin), request, CACHE_VALIDATORS));
-    if (res.ok || res.status === 304) {
+    if (url.pathname === ERROR_TUNNEL) return yield* (yield* Reports)(request, env);
+    if (url.pathname === RELEASE_HOOK) return yield* (yield* Kept).release(request, env);
+    const moved = legacyRedirect(url.pathname);
+    if (moved) return Response.redirect(atOrigin(moved, url.search).toString(), 301);
+    const accept = request.headers.get('Accept') ?? '';
+    const isApi = url.pathname.startsWith('/api/');
+    const readOnly = request.method === 'GET' || request.method === 'HEAD';
+
+    if (isApi && !readOnly) {
+      const res = problem(405, 'Method Not Allowed', 'This API is read-only: only GET and HEAD exist.', url.pathname);
+      res.headers.set('Allow', 'GET, HEAD');
+      return res;
+    }
+
+    // Cloudflare rewrites the Accept-Encoding a Worker sees (a client that sent only `gzip` arrives
+    // taking br too) and keeps what the client sent in cf.clientAcceptEncoding. Reading the header
+    // alone sent Brotli to gzip-only clients, which Cloudflare then had to decode for them and,
+    // under no-transform, could not compress again: 74,290 B for the home page instead of 18,809 B
+    // (production, 22 Nov 2026, rolled back within minutes).
+    const clientEncoding = request.cf?.clientAcceptEncoding ?? request.headers.get('Accept-Encoding');
+    const useBrotli = readOnly && !request.headers.has('Range') && acceptsBrotli(clientEncoding);
+
+    const pages = yield* Pages;
+    const compressed = yield* Compression;
+    const kept = yield* Kept;
+    const twin = readOnly && prefers(accept, 'text/markdown', 'text/html') ? twinPath(url.pathname) : null;
+    if (twin) {
+      const file = useBrotli ? brotliFile(twin) : null;
+      const copy = file ? yield* fromOrigin(() => compressed(request, twin, file, null)) : null;
+      if (copy) {
+        copy.headers.set('Content-Location', twin);
+        copy.headers.set('Accept-Ranges', 'none');
+        return copy;
+      }
+      // Negotiation serves the whole twin. Revalidate against the twin itself, without asking
+      // Pages for a byte range in its choice of content coding.
+      const res = yield* fromOrigin(() => fetch(pages.request(atPages(twin), request, CACHE_VALIDATORS)));
+      if (res.ok || res.status === 304) {
+        const out = withVary(res);
+        out.headers.set('Content-Type', MARKDOWN);
+        out.headers.set('Content-Location', twin);
+        out.headers.set('Accept-Ranges', 'none');
+        return out;
+      }
+      res.body?.cancel().catch(() => {});
+    }
+
+    const policy = readOnly ? cachePolicy(url.pathname, url.search) : null;
+    const brotli = useBrotli ? brotliFile(url.pathname) : null;
+    if (brotli) {
+      const page = request.method === 'GET' && brotli.type.startsWith('text/html');
+      const dictionary = page && acceptsCoding(clientEncoding, 'dcz') ? availableDictionary(request.headers.get('Available-Dictionary')) : null;
+      const copy = yield* fromOrigin(() => page ? kept.page(request, url.pathname, brotli, policy, ctx, dictionary) : compressed(request, url.pathname, brotli, policy));
+      if (copy) return asDictionary(url.pathname, copy);
+    }
+    const res = yield* fromOrigin(() => pages.file(url, request, policy));
+
+    if (res.status >= 300 && res.status < 400 && res.headers.has('Location')) {
+      const back = fromPages(res.headers.get('Location'));
+      // Anywhere else means the Pages site is misconfigured (a custom domain put
+      // back on it sends every file to automancer.uk, which would loop forever).
+      if (!back) return yield* new BadOrigin();
       const out = withVary(res);
-      out.headers.set('Content-Type', MARKDOWN);
-      out.headers.set('Content-Location', twin);
-      out.headers.set('Accept-Ranges', 'none');
+      out.headers.set('Location', back);
       return out;
     }
-    res.body?.cancel().catch(() => {});
-  }
+    if (res.status >= 400 && (isApi || prefers(accept, 'application/json', 'text/html'))) {
+      return res.status === 404
+        ? problem(404, 'Not Found', `No resource at ${url.pathname}. Every endpoint is listed at ${ORIGIN}/api/index.json.`, url.pathname)
+        : problem(res.status >= 500 ? 502 : res.status, 'Upstream error', `The static host answered HTTP ${res.status}. Try again shortly.`, url.pathname);
+    }
+    if (res.status === 404 && prefers(accept, 'text/markdown', 'text/html')) return markdownNotFound(url.pathname);
 
-  const policy = readOnly ? cachePolicy(url.pathname, url.search) : null;
-  const brotli = useBrotli ? brotliFile(url.pathname) : null;
-  if (brotli) {
-    const page = request.method === 'GET' && brotli.type.startsWith('text/html');
-    const dictionary = page && acceptsCoding(clientEncoding, 'dcz') ? availableDictionary(request.headers.get('Available-Dictionary')) : null;
-    const copy = page ? await keptPage(request, url.pathname, brotli, policy, ctx, dictionary) : await brotliCopy(request, url.pathname, brotli, policy);
-    if (copy) return asDictionary(url.pathname, copy);
-  }
-  const res = await fetchPageFile(url, request, policy);
-
-  if (res.status >= 300 && res.status < 400 && res.headers.has('Location')) {
-    const back = fromPages(res.headers.get('Location'));
-    // Anywhere else means the Pages site is misconfigured (a custom domain put
-    // back on it sends every file to automancer.uk, which would loop forever).
-    if (!back) return problem(502, 'Upstream error', 'The static host sent this request somewhere else. Try again shortly.', url.pathname);
     const out = withVary(res);
-    out.headers.set('Location', back);
-    return out;
-  }
-  if (res.status >= 400 && (isApi || prefers(accept, 'application/json', 'text/html'))) {
-    return res.status === 404
-      ? problem(404, 'Not Found', `No resource at ${url.pathname}. Every endpoint is listed at ${ORIGIN}/api/index.json.`, url.pathname)
-      : problem(res.status >= 500 ? 502 : res.status, 'Upstream error', `The static host answered HTTP ${res.status}. Try again shortly.`, url.pathname);
-  }
-  if (res.status === 404 && prefers(accept, 'text/markdown', 'text/html')) return markdownNotFound(url.pathname);
-
-  const out = withVary(res);
-  // A 304 carries the new lifetime too, so a copy cached under the old one is renewed.
-  if (policy && (res.ok || res.status === 304)) {
-    out.headers.set('Cache-Control', policy.browser);
-    out.headers.delete('Expires');
-  }
-  if (isHtml(out)) {
-    out.headers.set('Accept-Ranges', 'none');
-    out.headers.delete('Content-Length');
-    if (res.ok) out.headers.set('Link', pageLinks(url.pathname));
-    if (!out.body) return out;
-    // The page is drawn here, on automancer.uk, and nowhere else (OFFSITE_LOCK).
-    const body = unlocked(out.body);
-    return res.ok && request.method === 'GET'
-      ? await withDisplayFontPreload(body, out)
-      : new Response(body, out);
-  }
-  if (url.pathname === '/.well-known/api-catalog') {
-    out.headers.set('Content-Type', 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"');
-  }
-  return asDictionary(url.pathname, out);
+    // A 304 carries the new lifetime too, so a copy cached under the old one is renewed.
+    if (policy && (res.ok || res.status === 304)) {
+      out.headers.set('Cache-Control', policy.browser);
+      out.headers.delete('Expires');
+    }
+    if (isHtml(out)) {
+      out.headers.set('Accept-Ranges', 'none');
+      out.headers.delete('Content-Length');
+      if (res.ok) out.headers.set('Link', pageLinks(url.pathname));
+      if (!out.body) return out;
+      // The page is drawn here, on automancer.uk, and nowhere else (OFFSITE_LOCK).
+      const body = unlocked(out.body);
+      return res.ok && request.method === 'GET'
+        ? yield* fromOrigin(() => withDisplayFontPreload(body, out))
+        : new Response(body, out);
+    }
+    if (url.pathname === '/.well-known/api-catalog') {
+      out.headers.set('Content-Type', 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"');
+    }
+    return asDictionary(url.pathname, out);
+  });
 }

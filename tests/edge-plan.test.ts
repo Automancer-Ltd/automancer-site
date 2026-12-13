@@ -16,5 +16,7 @@ it('refuses removal even when only a binding disappears', () => {
   for (const field of Object.keys(summary)) {
     expect(() => safePlan({ summary: { ...summary, [field]: 1 }, resources: [] })).toThrow();
   }
-  expect(() => safePlan({ summary, resources: [{ bindings: [{ action: 'delete' }] }] })).toThrow();
+  for (const action of Object.keys(summary)) {
+    expect(() => safePlan({ summary, resources: [{ bindings: [{ action }] }] })).toThrow();
+  }
 });

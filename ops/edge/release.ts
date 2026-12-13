@@ -33,7 +33,7 @@ export function safePlan(plan: {
 }) {
   const summary = plan.summary;
   if (summary.delete || summary.replace || summary.orphaned ||
-      plan.resources.some(row => row.bindings.some(binding => binding.action === 'delete'))) {
+      plan.resources.some(row => row.bindings.some(binding => ['delete', 'replace', 'orphaned'].includes(binding.action)))) {
     throw new Error('Refusing a replacement, deletion or orphaned resource or binding.');
   }
 }

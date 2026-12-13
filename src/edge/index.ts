@@ -1,9 +1,10 @@
 import { Effect } from 'effect';
-import worker from './router.js';
+import { route } from './router.js';
 export * from './router.js';
 
+// One runtime boundary per request. Child actors share the request scope.
 export default {
-  fetch(...args: Parameters<typeof worker.fetch>) {
-    return Effect.runPromise(Effect.promise(() => worker.fetch(...args)));
+  fetch(...args: Parameters<typeof route>) {
+    return Effect.runPromise(route(...args));
   },
 };

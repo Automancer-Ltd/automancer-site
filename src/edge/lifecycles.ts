@@ -35,7 +35,7 @@ export function reportLifecycle(
     output: ({ context }) => context.response ?? limited(),
   });
   return Effect.scoped(Effect.gen(function* () {
-    return yield* join(yield* createEffectActor(machine));
+    return yield* Effect.orDie(join(yield* createEffectActor(machine)));
   }));
 }
 
@@ -71,7 +71,7 @@ export const newerRelease = (at: number, than: number) => at - than > 60_000;
 export function purgeRelease(store: KeptPages) {
   return Effect.gen(function* () {
     const actor = yield* createEffectActor(pageMachine, { input: { type: 'purge' } });
-    return (yield* join(actor)) === 'purged';
+    return (yield* Effect.orDie(join(actor))) === 'purged';
   }).pipe(Effect.scoped, Effect.provideService(PageStore, store));
 }
 
@@ -99,6 +99,6 @@ export function frameLifecycle(request: Request, document: Effect.Effect<Respons
     output: ({ context }) => context.response ?? refuse(),
   });
   return Effect.scoped(Effect.gen(function* () {
-    return yield* join(yield* createEffectActor(machine));
+    return yield* Effect.orDie(join(yield* createEffectActor(machine)));
   }));
 }

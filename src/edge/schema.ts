@@ -33,6 +33,17 @@ export const envelopeHeader = line(Schema.Struct({ dsn: Schema.String, event_id:
 export const itemHeader = line(Schema.Struct({
   type: Schema.Literals(['event', 'client_report']), length: Schema.optional(Schema.Int),
 }));
+const field = Schema.optional(Schema.Unknown);
+// Invalid frames do not erase usable siblings. Decode each one independently.
+export const reportFrame = Schema.decodeUnknownOption(Schema.Struct({ filename: field, lineno: field, colno: field }));
+const exception = Schema.Struct({
+  type: field,
+  stacktrace: Schema.optional(Schema.Struct({ frames: Schema.optional(Schema.Array(Schema.Unknown)) })),
+  mechanism: Schema.optional(Schema.Struct({
+    handled: field, exception_id: field, parent_id: field, is_exception_group: field,
+  })),
+});
+export const reportException = Schema.decodeUnknownOption(exception);
 export const browserEvent = line(Schema.Struct({
   event_id: Schema.optional(Schema.Unknown), timestamp: Schema.optional(Schema.Unknown),
   release: Schema.optional(Schema.Unknown),

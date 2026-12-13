@@ -45,3 +45,18 @@ it('never confirms an interrupted purge and allows the release to try again', as
   expect(await Effect.runPromise(purgeRelease(store))).toBe(false);
   expect(await Effect.runPromise(purgeRelease(store))).toBe(true);
 });
+
+it('returns a secured failure without replaying an unavailable Pages request', async () => {
+  const { default: worker } = await import('../ops/edge/worker.js');
+  const fetch = vi.fn().mockRejectedValue(new Error('offline'));
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const response = await worker.fetch(new Request('https://automancer.uk/api/services.json'));
+    expect(response.status).toBe(502);
+    expect(response.headers.get('Content-Type')).toContain('application/problem+json');
+    expect(response.headers.has('Content-Security-Policy')).toBe(true);
+    expect(fetch).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
