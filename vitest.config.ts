@@ -19,8 +19,6 @@ import { defineConfig } from 'vitest/config';
 const maxWorkers = Number(process.env.VITEST_MAX_WORKERS ?? 2);
 
 export default defineConfig({
-  // Exercise the candidate through the unchanged Worker contracts before the upload cuts over.
-  resolve: { alias: [{ find: /.*ops\/edge\/worker\.js$/, replacement: new URL("./src/edge/index.ts", import.meta.url).pathname }] },
   test: {
     // The vitest environment itself is pure Node — no browser, no jsdom.
     // Pages are parsed with node-html-parser (see tests/support/dist.ts for

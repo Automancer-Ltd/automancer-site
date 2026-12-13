@@ -1,3 +1,5 @@
+import { frameLifecycle, newerRelease, pageMachine, purgeRelease, reportLifecycle } from './lifecycles.ts';
+import { initialTransition } from 'xstate';
 import { KEPT_TAG, PURGE_URL, workersStore } from './store.ts';
 export { KEPT_TAG, PURGE_URL };
 import { UploadFailed, ReportTooLarge, InvalidEnvelope, UnsignedReport } from './failures.ts';
@@ -594,25 +596,29 @@ async function errorReport(request, env) {
   if (request.headers.get('Origin') !== ORIGIN) {
     return problem(403, 'Forbidden', 'Only pages on automancer.uk post error reports here.', ERROR_TUNNEL);
   }
-  if (env?.ERROR_REPORTS) {
-    const { success } = await env.ERROR_REPORTS.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' });
-    if (!success) {
-      const res = problem(429, 'Too Many Requests', 'Too many error reports from one visitor. The report was not kept.', ERROR_TUNNEL);
-      res.headers.set('Retry-After', String(RATE_LIMITED_FOR_SECS));
-      // The Sentry SDK stops sending every kind of report for this long.
-      res.headers.set('X-Sentry-Rate-Limits', `${RATE_LIMITED_FOR_SECS}::organization`);
-      return res;
-    }
-  }
-  const signed = await Effect.runPromise(Effect.result(prepareReport(request, env?.SENTRY_KEY)));
-  if (signed._tag === 'Failure') return reportRefusal(signed.failure);
+  const limit = env?.ERROR_REPORTS;
+  const count = limit ? Effect.promise(() => limit.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' }).then(r => r.success))
+    : Effect.succeed(true);
+  return Effect.runPromise(reportLifecycle(count, prepareReport(request, env?.SENTRY_KEY).pipe(
+    Effect.catch(failure => Effect.succeed(reportRefusal(failure))),
+  ), bytes => Effect.promise(() => forwardReport(bytes)), () => {
+    const res = problem(429, 'Too Many Requests', 'Too many error reports from one visitor. The report was not kept.', ERROR_TUNNEL);
+    res.headers.set('Retry-After', String(RATE_LIMITED_FOR_SECS));
+    // The Sentry SDK stops sending every kind of report for this long.
+    res.headers.set('X-Sentry-Rate-Limits', `${RATE_LIMITED_FOR_SECS}::organization`);
+    return res;
+  }));
+}
+
+/** @param {Uint8Array<ArrayBuffer>} bytes */
+async function forwardReport(bytes) {
   const headers = new Headers({
     'Content-Type': 'application/x-sentry-envelope', Origin: ORIGIN, 'User-Agent': 'automancer-site-edge',
   });
   let sentry;
   try {
     sentry = await fetch(`${SENTRY_INGEST}/api/${SENTRY_PROJECT}/envelope/`, {
-      method: 'POST', headers, redirect: 'manual', body: signed.success,
+      method: 'POST', headers, redirect: 'manual', body: bytes,
     });
   } catch {
     return problem(502, 'Upstream error', 'The error monitor could not be reached. The report was not kept.', ERROR_TUNNEL);
@@ -729,7 +735,7 @@ async function releaseHook(request, env) {
     return problem(503, 'Service Unavailable', 'Clearing kept pages is not set up on this edge. Nothing was cleared.', RELEASE_HOOK);
   }
   const store = workersStore(undefined, env.EDGE_PURGE_TOKEN);
-  const purged = await Effect.runPromise(Effect.isSuccess(store.purge));
+  const purged = await Effect.runPromise(purgeRelease(store));
   if (!purged) return problem(502, 'Upstream error', 'Cloudflare did not clear the kept pages. Nothing was cleared.', RELEASE_HOOK);
   return new Response(`${JSON.stringify({ cleared: KEPT_TAG, workflow: claims.workflow_ref, sha: claims.sha })}\n`, {
     status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -1290,7 +1296,8 @@ async function keptPage(request, pathname, file, policy, ctx, dictionary = null)
     const headers = kept && keptHeaders(kept);
     const body = kept?.body;
     if (!headers || !body) return null;
-    if (newerRelease(release, releaseOf(headers))) {
+    const [state] = initialTransition(pageMachine, { type: 'read', release, dated: releaseOf(headers) });
+    if (state.matches('stale')) {
       behind = true;
       return null;
     }
@@ -1344,15 +1351,6 @@ async function keptPage(request, pathname, file, policy, ctx, dictionary = null)
 // every view (`release`) where it should have been a hit (t26986). Releases are serialized and each
 // takes minutes (deploy.yml, concurrency group `pages`), so dates closer than RELEASE_SPREAD_MS
 // are the same release.
-const RELEASE_SPREAD_MS = 60_000;
-
-/**
- * Whether release date `at` (ms) is a later release than `than`, not the same one dated a second apart.
- * @param {number} at
- * @param {number} than
- */
-const newerRelease = (at, than) => at - than > RELEASE_SPREAD_MS;
-
 /**
  * When Pages published the release a page's headers come from (its Last-Modified, ms), or NaN.
  * @param {Headers | HeaderList} headers
@@ -1582,47 +1580,6 @@ export const TURNSTILE_SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/
 const CHECK_STYLE = 'html,body{margin:0;background:transparent;overflow:hidden}';
 // Runs before api.js. Its source is hashed into the frame's policy, so it carries no per-request
 // value: the parent's origin and the site key are read from <html>.
-const CHECK_SCRIPT = `(() => {
-  const root = document.documentElement;
-  const parentOrigin = root.dataset.parent;
-  const send = (state, token) => parent.postMessage(token ? { securityCheck: state, token } : { securityCheck: state }, parentOrigin);
-  let loaded = false;
-  let wanted = false;
-  let widget = null;
-  function render() {
-    if (widget !== null) return;
-    try {
-      widget = turnstile.render('#check', {
-        sitekey: root.dataset.sitekey,
-        theme: 'dark',
-        callback: (token) => send('token', token),
-        'expired-callback': () => send('expired'),
-        'timeout-callback': () => send('expired'),
-        'error-callback': () => { send('error'); return true; },
-      });
-    } catch {
-      send('error');
-    }
-  }
-  window.onTurnstileLoad = () => {
-    loaded = true;
-    send('loaded');
-    if (wanted) render();
-  };
-  addEventListener('message', (event) => {
-    if (event.source !== parent || event.origin !== parentOrigin) return;
-    const ask = event.data && event.data.securityCheck;
-    if (ask === 'render') {
-      wanted = true;
-      if (loaded) render();
-    } else if (ask === 'reset' && widget !== null) {
-      try { turnstile.reset(widget); } catch { send('error'); }
-    }
-  });
-  addEventListener('error', (event) => {
-    if (event.target instanceof HTMLScriptElement) send('error');
-  }, true);
-})();`;
 const CHECK_HTML_PARENT = /^https?:\/\/[a-z0-9.-]+(?::\d+)?$/;
 /** @type {Promise<string[]> | null} */
 let checkHashes = null;
@@ -1673,29 +1630,30 @@ export async function securityCheck(request, env) {
     'X-Robots-Tag': 'noindex',
     'Cache-Control': 'no-cache',
   });
-  if (url.protocol === 'http:') {
-    url.protocol = 'https:';
-    headers.set('Location', url.toString());
-    return new Response(null, { status: 301, headers });
-  }
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    headers.set('Allow', 'GET, HEAD');
-    headers.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
-    return new Response(null, { status: 405, headers });
-  }
-  if (url.pathname !== '/' || url.search) {
+  return Effect.runPromise(frameLifecycle(request, Effect.promise(async () => {
+    headers.set('Content-Type', 'text/html; charset=utf-8');
+    headers.set('Content-Security-Policy', await checkPolicy(parent));
+    const body =
+      `<!doctype html><html lang="en" data-parent="${parent}" data-sitekey="${CHECK_SITE_KEY}">` +
+      '<meta charset="utf-8"><meta name="color-scheme" content="dark"><title>Security check</title>' +
+      `<style>${CHECK_STYLE}</style><div id="check"></div><script>${CHECK_SCRIPT}</script>` +
+      `<script async src="${TURNSTILE_SCRIPT}?render=explicit&amp;onload=onTurnstileLoad"></script></html>`;
+    return new Response(request.method === 'HEAD' ? null : body, { status: 200, headers });
+  }), () => {
+    if (url.protocol === 'http:') {
+      url.protocol = 'https:';
+      headers.set('Location', url.toString());
+      return new Response(null, { status: 301, headers });
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      headers.set('Allow', 'GET, HEAD');
+      headers.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+      return new Response(null, { status: 405, headers });
+    }
     headers.set('Content-Type', 'text/plain; charset=utf-8');
     headers.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
     return new Response(request.method === 'HEAD' ? null : 'Not found\n', { status: 404, headers });
-  }
-  headers.set('Content-Type', 'text/html; charset=utf-8');
-  headers.set('Content-Security-Policy', await checkPolicy(parent));
-  const body =
-    `<!doctype html><html lang="en" data-parent="${parent}" data-sitekey="${CHECK_SITE_KEY}">` +
-    '<meta charset="utf-8"><meta name="color-scheme" content="dark"><title>Security check</title>' +
-    `<style>${CHECK_STYLE}</style><div id="check"></div><script>${CHECK_SCRIPT}</script>` +
-    `<script async src="${TURNSTILE_SCRIPT}?render=explicit&amp;onload=onTurnstileLoad"></script></html>`;
-  return new Response(request.method === 'HEAD' ? null : body, { status: 200, headers });
+  }));
 }
 
 // The MTA-STS policy of automancer.uk (RFC 8461, t29449). automancer.uk is also the business's
