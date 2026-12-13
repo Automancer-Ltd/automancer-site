@@ -1,5 +1,6 @@
 import { Effect } from 'effect';
-import worker from '../../ops/edge/worker.js';
+import worker from './router.js';
+export * from './router.js';
 
 export default {
   fetch(...args: Parameters<typeof worker.fetch>) {
