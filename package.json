@@ -26,10 +26,13 @@
   "dependencies": {
     "@astrojs/sitemap": "^3.7.6",
     "@sentry/browser": "^11.14.0",
+    "@xstate/effect": "1.0.0-beta.5",
     "astro": "^7.4.13",
+    "effect": "4.2.1",
     "node-html-parser": "^9.0.7",
     "resvg-napi": "0.15.0",
-    "sharp": "0.35.6"
+    "sharp": "0.35.6",
+    "xstate": "6.0.0-beta.12"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

@@ -196,9 +196,15 @@ importers:
       '@sentry/browser':
         specifier: ^11.14.0
         version: 11.14.0
+      '@xstate/effect':
+        specifier: 1.0.0-beta.5
+        version: 1.0.0-beta.5(effect@4.2.1)(xstate@6.0.0-beta.12)
       astro:
         specifier: ^7.4.13
         version: 7.4.13(@types/node@26.6.5)(yaml@2.9.1)
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       node-html-parser:
         specifier: ^9.0.7
         version: 9.0.7
@@ -208,6 +214,9 @@ importers:
       sharp:
         specifier: 0.35.6
         version: 0.35.6(@types/node@26.6.5)
+      xstate:
+        specifier: 6.0.0-beta.12
+        version: 6.0.0-beta.12
     devDependencies:
       '@astrojs/check':
         specifier: ^0.9.12
@@ -1236,6 +1245,16 @@ packages:
   '@vscode/l10n@0.0.18':
     resolution: {integrity: sha512-KYSIHVmslkaCDyw013pphY+d7x1qV8IZupYfeIfzNA+nsaWHbn5uPuQRvdRFsa9zFzGeudPuoGoZ1Op4jrJXIQ==}
 
+  '@xstate/effect@1.0.0-beta.5':
+    resolution: {integrity: sha512-HyJ/Jn37jKpR230hjgDOj6+GFtd3rOWm0DfctcPaSPukXYJCz+8ohFEnEVJLkJpr8/itWL0Suyvuhuqd46fZMg==}
+    peerDependencies:
+      '@oxlint/plugins': ^1.76.0
+      effect: ^4.0.0
+      xstate: ^6.0.0-beta.11
+    peerDependenciesMeta:
+      '@oxlint/plugins':
+        optional: true
+
   ajv-draft-04@1.0.0:
     resolution: {integrity: sha512-mv00Te6nmYbRp5DCwclxtt7yV/joXJPGS7nM+97GdxvuttCOfgI3K4U25zboyeX0O+myI8ERluxQe5wljMmVIw==}
     peerDependencies:
@@ -1417,6 +1436,9 @@ packages:
   dset@3.1.4:
     resolution: {integrity: sha512-2QF/g9/zTaPDc3BjNcVTGoBbXBgYfMTTceLaYcFJ/W9kggFUkhxD/hMEeuLKbugyef9SqAx8cpgwlIP/jinUTA==}
     engines: {node: '>=4'}
+
+  effect@4.2.1:
+    resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
 
   emmet@2.4.11:
     resolution: {integrity: sha512-23QPJB3moh/U9sT4rQzGgeyyGIrcM+GH5uVYg2C6wZIxAIJq7Ng3QLT79tl8FUwDXhyq9SusfknOrofAKqvgyQ==}
@@ -2376,6 +2398,10 @@ packages:
       utf-8-validate:
         optional: true
 
+  xstate@6.0.0-beta.12:
+    resolution: {integrity: sha512-ivs4Ke/Fs5bGKrSumv1xkWj9RY83sMehvDYKl6DsperkGuT0o5mqiu9PK4vaKBYThdEeqLWQbTW1zWVJnCwxNg==}
+    hasBin: true
+
   xxhash-wasm@1.1.0:
     resolution: {integrity: sha512-147y/6YNh+tlp6nd/2pWq38i9h6mz/EuQ6njIrmW8D1BS5nCqs0P6DG+m6zTGnNz5I+uhZ0SHxBs9BsPrwcKDA==}
 
@@ -3236,6 +3262,11 @@ snapshots:
 
   '@vscode/l10n@0.0.18': {}
 
+  '@xstate/effect@1.0.0-beta.5(effect@4.2.1)(xstate@6.0.0-beta.12)':
+    dependencies:
+      effect: 4.2.1
+      xstate: 6.0.0-beta.12
+
   ajv-draft-04@1.0.0(ajv@8.20.0):
     optionalDependencies:
       ajv: 8.20.0
@@ -3472,6 +3503,8 @@ snapshots:
       domhandler: 5.0.3
 
   dset@3.1.4: {}
+
+  effect@4.2.1: {}
 
   emmet@2.4.11:
     dependencies:
@@ -4326,6 +4359,8 @@ snapshots:
       strip-ansi: 7.2.0
 
   ws@8.23.1: {}
+
+  xstate@6.0.0-beta.12: {}
 
   xxhash-wasm@1.1.0: {}
 
