@@ -45,6 +45,42 @@ readonly SECURITY_TXT_PATH="/security.txt"
 # Standard-location copies. The Pages upload dropped dot-paths until 22 Oct 2026,
 # so production checks they are really served (a dist/ test cannot see that).
 readonly WELL_KNOWN_PATHS=("/.well-known/security.txt" "/.well-known/agent.json" "/.well-known/ard.json" "/.well-known/api-catalog")
+# Permissions-Policy (src/edge/permissions.ts, t36162): every browser feature is named. Pages
+# refuse DENIED_FEATURES, keep the clipboard for themselves and CHECK_FEATURES for themselves and
+# the security check frame; that frame refuses the clipboard too and passes CHECK_FEATURES to
+# Cloudflare's widget alone. Same order as the Worker, so the header is compared exactly.
+readonly DENIED_FEATURES=(
+  accelerometer autoplay camera captured-surface-control ch-device-memory ch-downlink ch-dpr ch-ect
+  ch-prefers-color-scheme ch-prefers-reduced-motion ch-prefers-reduced-transparency ch-rtt
+  ch-ua-arch ch-ua-bitness ch-ua-form-factors ch-ua-full-version ch-ua-full-version-list
+  ch-ua-model ch-ua-platform-version ch-ua-wow64 ch-viewport-height ch-viewport-width ch-width
+  clipboard-read compute-pressure cross-origin-isolated deferred-fetch digital-credentials-create
+  digital-credentials-get display-capture encrypted-media focus-without-user-activation fullscreen
+  geolocation gyroscope hid identity-credentials-get idle-detection keyboard-map language-detector
+  language-model local-fonts local-network local-network-access loopback-network magnetometer
+  microphone midi on-device-speech-recognition otp-credentials payment publickey-credentials-create
+  publickey-credentials-get screen-wake-lock serial speaker-selection summarizer sync-xhr
+  translator unload usb web-app-installation window-management xr-spatial-tracking
+)
+readonly CHECK_FEATURES=(
+  aria-notify ch-save-data ch-ua ch-ua-high-entropy-values ch-ua-mobile ch-ua-platform
+  deferred-fetch-minimal gamepad media-playback-while-not-visible picture-in-picture
+  private-state-token-issuance private-state-token-redemption storage-access
+)
+# permissions_policy <keep-origin> <self-feature>... — the policy the Worker builds.
+permissions_policy() {
+  local origin=$1 feature out=()
+  shift
+  for feature in "${DENIED_FEATURES[@]}"; do out+=("${feature}=()"); done
+  for feature in "$@"; do out+=("${feature}"); done
+  for feature in "${CHECK_FEATURES[@]}"; do out+=("${feature}=(self \"${origin}\")"); done
+  local IFS=$'\x1f' joined
+  joined="${out[*]}"
+  printf '%s' "${joined//$'\x1f'/, }"
+}
+PAGE_PERMISSIONS=$(permissions_policy https://check.automancer.uk 'clipboard-write=(self)')
+CHECK_PERMISSIONS=$(permissions_policy https://challenges.cloudflare.com 'clipboard-write=()')
+readonly PAGE_PERMISSIONS CHECK_PERMISSIONS
 # Sent by the edge Worker (ops/edge/worker.js SECURITY_HEADERS) on every
 # response; HSTS matches the automancer.uk zone security_header setting
 # (t15574). Read back on a page, its Markdown twin and a 404, exact values.
@@ -53,7 +89,7 @@ readonly SECURITY_HEADERS=(
   "X-Content-Type-Options: nosniff"
   "Referrer-Policy: strict-origin-when-cross-origin"
   "Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
-  "Permissions-Policy: camera=(), microphone=(), geolocation=()"
+  "Permissions-Policy: ${PAGE_PERMISSIONS}"
   "Cross-Origin-Opener-Policy: same-origin"
 )
 # Never sent: each tells the visitor's browser to post reports to a server for
@@ -1429,7 +1465,7 @@ check_security_check_frame() {
     return 1
   fi
   code=$(curl -sS --max-time "$HTTP_TIMEOUT_SECS" -o /dev/null -D "$missing" -w '%{http_code}' "${CHECK_URL}/contact/" 2>"$err") || code=000
-  if ! verdict=$(python3 - "$page" "$hdr" "$missing" "$code" 2>&1 <<'PY'
+  if ! verdict=$(python3 - "$page" "$hdr" "$missing" "$code" "$CHECK_PERMISSIONS" 2>&1 <<'PY'
 import base64, hashlib, re, sys
 from pathlib import Path
 
@@ -1479,9 +1515,11 @@ for inline in re.findall(r"<script>(.*?)</script>", body, re.S):
         sys.exit("the frame's own script is not the one its policy allows, so the check cannot start")
 if 'data-parent="https://automancer.uk"' not in body:
     sys.exit("the frame sends its token to a parent other than https://automancer.uk")
+if got.get("permissions-policy") != sys.argv[5]:
+    sys.exit(f"the frame's Permissions-Policy is {got.get('permissions-policy')!r}, expected CHECK_PERMISSIONS")
 if sys.argv[4] != "404" or "frame-ancestors 'none'" not in headers(sys.argv[3]).get("content-security-policy", ""):
     sys.exit(f"another path on the check host answered HTTP {sys.argv[4]}, expected an unframeable 404")
-print("the check frame runs only its own script and Turnstile, framed by automancer.uk alone, and serves nothing else")
+print("the check frame runs only its own script and Turnstile, framed by automancer.uk alone, passes Turnstile only its own browser features, and serves nothing else")
 PY
   ); then
     printf 'security check frame: %s\n' "$(printf '%s' "$verdict" | tr '\n' ' ')"

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import worker, { GITHUB_OIDC, KEPT_TAG, PURGE_URL, RELEASE_AUDIENCE, RELEASE_HOOK, RELEASE_WORKFLOWS, MTA_STS_HOST, MTA_STS_PATH, MTA_STS_POLICY, mtaStsId, CHECK_HOST, CHECK_PARENT, CHECK_SITE_KEY, TURNSTILE_SCRIPT, DCZ_MAGIC, EDGE_SOURCE_HEADER, ERROR_TUNNEL, OFFSITE_LOCK, PAGE_CACHE_HEADER, PAGE_CACHE_SECONDS, SENTRY_INGEST, SENTRY_PROJECT, acceptsBrotli, acceptsCoding, atOrigin, availableDictionary, atPages, brotliFile, cachePolicy, dczDictionary, fromPages, legacyRedirect, namesTag, pageCacheKey, unlocked } from '../ops/edge/worker.js';
 import { DIST, allHtmlFiles, contentPages } from './support/dist';
 import { SECURITY_CHECK_URL, TURNSTILE_SITE_KEY } from '../src/config/site';
+import { CHECK_PERMISSIONS, PAGE_PERMISSIONS } from '../src/edge/permissions';
 
 // The Pages project the Worker reads (t22925): the site has no custom domain on GitHub.
 const PAGES = 'https://automancer-ltd.github.io/automancer-site';
@@ -299,7 +300,7 @@ describe('edge Worker in front of GitHub Pages', () => {
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
-      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Permissions-Policy': PAGE_PERMISSIONS,
       'Cross-Origin-Opener-Policy': 'same-origin',
     };
     const responses: [string, Response][] = [
@@ -1326,6 +1327,7 @@ describe('security check frame (t27305)', () => {
     expect(inline[0]).not.toMatch(/postMessage\([^)]*'\*'/);
     expect(res.headers.get('Referrer-Policy')).toBe('no-referrer');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.headers.get('Permissions-Policy')).toBe(CHECK_PERMISSIONS);
     expect(res.headers.get('Strict-Transport-Security')).toMatch(/^max-age=\d+/);
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
     expect(fetch).not.toHaveBeenCalled();

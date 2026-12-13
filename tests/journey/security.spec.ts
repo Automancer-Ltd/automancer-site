@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { SECURITY_CHECK_URL } from '../../src/config/site';
+import { CHECK_FEATURES, DENIED_FEATURES, PAGE_FEATURES, TURNSTILE_ORIGIN } from '../../src/edge/permissions';
 import { CHECK_FRAME, EDGE_PROBE, serveCheckFrame, stubTurnstile } from './check-frame';
 
 test.beforeEach(({ page, baseURL }) => serveCheckFrame(page, baseURL));
@@ -183,6 +184,47 @@ test('pages cannot send data to any other origin', async ({ page }) => {
     expect([...new Set(refused)].sort(), path).toEqual(['connect-src', 'frame-src', 'img-src']);
   }
   expect(leaked).toEqual([]);
+});
+
+// Permissions-Policy (t36162): the browser itself reports what each document may use. A page
+// holds only the clipboard (copy buttons) and what it passes to the security check frame; that
+// frame passes the same features to Cloudflare's widget frame, which holds what it always held
+// (src/edge/permissions.ts). A Chromium that knows a feature the policy does not name fails here,
+// so a browser update cannot grant pages something new unnoticed.
+test('pages, the check frame and the widget hold only the browser features they use', async ({ page }) => {
+  type Policy = { featurePolicy: { features(): string[]; allowedFeatures(): string[] } };
+  const features = (doc: { evaluate: Page['evaluate'] }) => doc.evaluate(() => {
+    const policy = (document as unknown as Policy).featurePolicy;
+    return { known: policy.features(), allowed: policy.allowedFeatures().sort() };
+  });
+  // Turnstile's widget frame, as api.js adds it: its own allow list and sandbox.
+  const widget = `${TURNSTILE_ORIGIN}/journey-widget`;
+  await stubTurnstile(page, `window.turnstile = { render() {
+    const frame = document.createElement('iframe');
+    frame.setAttribute('allow', 'cross-origin-isolated; fullscreen; autoplay; keyboard-map; gamepad; xr-spatial-tracking');
+    frame.setAttribute('sandbox', 'allow-same-origin allow-scripts allow-popups');
+    frame.src = '${widget}';
+    document.getElementById('check').append(frame);
+    return 'journey-widget';
+  }, reset() {} }; window.onTurnstileLoad();`);
+  await page.route(widget, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>widget</title>' }));
+  const warnings: string[] = [];
+  page.on('console', (message) => { if (/permissions.policy|unrecognized feature/i.test(message.text())) warnings.push(message.text()); });
+
+  const named: string[] = [...DENIED_FEATURES, ...PAGE_FEATURES, ...CHECK_FEATURES];
+  const checkFeatures = [...CHECK_FEATURES].sort();
+  for (const path of ['/', '/contact/']) {
+    await page.goto(path);
+    const { known, allowed } = await features(page);
+    expect(known.filter((f) => !named.includes(f)), 'this Chromium knows features src/edge/permissions.ts does not name: deny each there').toEqual([]);
+    expect(named.filter((f) => !known.includes(f)), 'src/edge/permissions.ts names features this Chromium no longer knows: remove them').toEqual([]);
+    expect(allowed, path).toEqual([...PAGE_FEATURES, ...CHECK_FEATURES].sort());
+  }
+  await page.locator('#name').fill('FACTORY_TEST_NAME');
+  await expect.poll(() => page.frame({ url: widget }) !== null, { timeout: 15_000 }).toBe(true);
+  expect((await features(page.frame({ url: CHECK_FRAME })!)).allowed, 'check frame').toEqual(checkFeatures);
+  expect((await features(page.frame({ url: widget })!)).allowed, 'widget frame').toEqual(checkFeatures);
+  expect(warnings).toEqual([]);
 });
 
 // SVG and XML are active markup formats in browsers when opened directly and

@@ -63,6 +63,22 @@ async function expectPainted(page: Page, name: string) {
   expect(png.length, `${name} rendered (blank page?)`).toBeGreaterThan(30_000);
 }
 
+/**
+ * What the page last copied. Pages refuse clipboard-read (src/edge/permissions.ts, t36162), so the
+ * test reads it back from a blank page on another origin, as a visitor pasting elsewhere would.
+ */
+async function readClipboard(page: Page): Promise<string> {
+  const reader = await page.context().newPage();
+  await reader.route('https://clipboard.example/', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>paste</title>' }));
+  await page.context().grantPermissions(['clipboard-read'], { origin: 'https://clipboard.example' });
+  await reader.goto('https://clipboard.example/');
+  await reader.bringToFront();
+  const text = await reader.evaluate(() => navigator.clipboard.readText());
+  await reader.close();
+  await page.bringToFront();
+  return text;
+}
+
 async function expectNoSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, 'page scrolls sideways').toBeLessThanOrEqual(0);
@@ -920,7 +936,7 @@ test('a refused or failed send keeps the enquiry and never shows an error code',
   await expect(email).toHaveAttribute('href', `mailto:${business.email}`);
   await expect(page.locator('#time-sink')).toHaveValue(ENQUIRY.time_sink);
 
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.context().grantPermissions(['clipboard-write']);
   // Copy reads the latest draft, including edits after the send failed and the details were closed.
   const optional = page.locator('#optional-details summary');
   await optional.click();
@@ -930,7 +946,7 @@ test('a refused or failed send keeps the enquiry and never shows an error code',
   await expect(optional).toContainText('Workflow Sprint');
   await recovery.getByRole('button', { name: 'Copy enquiry' }).click();
   await expect(recovery.getByRole('status')).toContainText('Copied.');
-  const draft = await page.evaluate(() => navigator.clipboard.readText());
+  const draft = await readClipboard(page);
   expect(draft).toContain(ENQUIRY.time_sink);
   expect(draft).toContain('Workflow Sprint');
   expect(draft).toContain('Updated after the outage.');
@@ -1263,7 +1279,7 @@ test('a case study and the price list lead to the field notes on them (t29908)',
 });
 
 test('the developer reference shows each whole command, copies it, and lists what comes back', async ({ page }) => {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.context().grantPermissions(['clipboard-write']);
   await page.goto('/developers/');
   const row = page.locator('.ep').filter({ has: page.locator('a[href="/api/case-studies.json"]') });
   const command = row.locator('.ep__cmd pre');
@@ -1273,7 +1289,7 @@ test('the developer reference shows each whole command, copies it, and lists wha
   await row.getByRole('button', { name: 'Copy the command for /api/case-studies.json' }).click();
   await expect(row.locator('.ep__copy')).toHaveText(/^Copied/);
   await expect(page.locator('#copy-status')).toHaveText('Command copied.');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`curl -s ${business.url}/api/case-studies.json`);
+  expect(await readClipboard(page)).toBe(`curl -s ${business.url}/api/case-studies.json`);
 
   const fields = row.locator('.ep__fields');
   await expect(fields.locator('dl')).toBeHidden();

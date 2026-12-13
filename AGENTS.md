@@ -147,6 +147,12 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   `check_page_key_refused` fail if either half breaks. Never put a Sentry key in the repository. No response may carry `NEL`, `Report-To` or `Reporting-Endpoints`: they make the
   browser report to a server for days, outside the CSP (Cloudflare zone setting `nel` stays off;
   the Worker strips them and `ops/verify-production.sh` fails on one).
+- Every browser feature is named in the Permissions-Policy (`src/edge/permissions.ts`, t36162):
+  a page holds only the clipboard write and the 13 features it passes to the security check frame
+  for Turnstile; the other 64 are refused. A new browser API a page needs goes in `PAGE_FEATURES`
+  on purpose. When Playwright's Chromium learns a feature, the journey fails until it is named
+  (`docs/DEPLOYMENT.md` › Pages may use only the browser features they need). It is a Worker
+  header: deploy the Worker before merging.
 - Mail to `automancer.uk` (enquiries from the form included) is covered by an MTA-STS policy the
   edge Worker serves on `mta-sts.automancer.uk` (`MTA_STS_POLICY`, `mtaStsPolicy()`, t29449). The
   `_mta-sts` TXT id is `mtaStsId()` of the served text: change the policy in the Worker first, then

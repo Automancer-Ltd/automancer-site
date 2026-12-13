@@ -1,6 +1,7 @@
 import { frameLifecycle, newerRelease, pageMachine, purgeRelease, reportLifecycle } from './lifecycles.ts';
 import { initialTransition } from 'xstate';
 import { KEPT_TAG, PURGE_URL, workersStore, PurgeFailed } from './store.ts';
+import { CHECK_PERMISSIONS, PAGE_PERMISSIONS } from './permissions.ts';
 export { KEPT_TAG, PURGE_URL };
 import { BadOrigin, InvalidReleaseToken, UnauthorizedWorkflow, PurgeNotConfigured, PagesUnavailable, UploadFailed, ReportTooLarge, InvalidEnvelope, UnsignedReport } from './failures.ts';
 import { Context as Services, Effect, Option } from 'effect';
@@ -124,13 +125,14 @@ const PRELOAD_SCAN_BYTES = 4096;
 // Cross-Origin-Opener-Policy puts every page in its own browsing context group:
 // a site that opens automancer.uk in a window gets back a closed handle, so it
 // cannot later swap the page for a look-alike, message it or count its frames
-// (t22383).
+// (t22383). Permissions-Policy names every browser feature: pages keep only what they use and
+// what the security check frame needs, and refuse the rest (permissions.ts, t36162).
 const SECURITY_HEADERS = {
   'Strict-Transport-Security': 'max-age=15552000',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Permissions-Policy': PAGE_PERMISSIONS,
   'Cross-Origin-Opener-Policy': 'same-origin',
 };
 // The exact source this Worker runs from, so anyone can tell whether production
@@ -1622,7 +1624,7 @@ function checkFrame(request, env) {
     'Strict-Transport-Security': SECURITY_HEADERS['Strict-Transport-Security'],
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
-    'Permissions-Policy': SECURITY_HEADERS['Permissions-Policy'],
+    'Permissions-Policy': CHECK_PERMISSIONS,
     'Origin-Agent-Cluster': '?1',
     'X-Robots-Tag': 'noindex',
     'Cache-Control': 'no-cache',
