@@ -24,6 +24,8 @@ checkq -- pnpm run compare                 # every sitemap page, phone + laptop,
 pnpm run serve                             # the built dist/ as production serves it, through the edge Worker
 ```
 
+**Sentry Local before calling a change done (t36416):** run `pnpm run dev:sentry` (the dev server, reporting browser errors and page-load traces to a local receiver, never to Sentry), use the pages you changed, and read `pnpm exec sentry local event list automancer-site --json`; then `pnpm exec sentry local session close automancer-site`, never `sentry local daemon stop` on a shared runner.
+
 Both are `ops/verify.mjs` (t28204). `check` rebuilds `dist/` when it is missing or older than a file
 the build reads (`src/`, `public/`, `ops/`, the root config), so it never audits bytes your change
 did not make; it leaves out astro check (about 5 s). `verify` always builds, then runs astro check
