@@ -1,4 +1,6 @@
 allowBuilds:
+  # Alchemy uses the remote account. No local workerd binary is built.
+  workerd: false
   esbuild: true
 overrides:
   source-map-js: 1.2.2

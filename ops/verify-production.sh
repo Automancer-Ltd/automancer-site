@@ -60,6 +60,7 @@ readonly SECURITY_HEADERS=(
 # days after the visit, outside the page's CSP (Cloudflare's zone setting
 # "nel" added the first two to every response until t22383). The Worker
 # strips them; this fails if any comes back, from the zone or the origin.
+readonly EDGE_PROBE='https://automancer-site-edge-probe.waseem-d97.workers.dev'
 readonly REPORTING_HEADERS=("NEL" "Report-To" "Reporting-Endpoints")
 # The site's domains that send and receive no mail (automancer.co.uk only
 # redirects to automancer.uk). Each must refuse forged mail in its name: a
@@ -813,9 +814,35 @@ security_headers_verdict() {
     got=$(tr -d '\r' <"$dump" | grep -i -m1 "^${name}:" | sed 's/^[^:]*:[[:space:]]*//' || true)
     [[ $got == "$want" ]] || bad+=("${name} is \"${got:-absent}\"")
   done
-  for name in "${REPORTING_HEADERS[@]}"; do
-    if tr -d '\r' <"$dump" | grep -qi "^${name}:"; then bad+=("${name} is sent"); fi
-  done
+  if [[ $BASE_URL == "$EDGE_PROBE" ]]; then
+    # The workers.dev zone adds its own reporting after the Worker answers.
+    # Accept only its exact destination and policy, then check the public zone too.
+    python3 -I - "$dump" <<'PY' || bad+=("unexpected probe reporting policy")
+import json, sys
+from email.parser import Parser
+from urllib.parse import urlsplit
+with open(sys.argv[1]) as f:
+    f.readline()
+    headers = Parser().parse(f)
+if "Reporting-Endpoints" in headers:
+    sys.exit(1)
+if "NEL" in headers or "Report-To" in headers:
+    if len(headers.get_all("NEL", [])) != 1 or len(headers.get_all("Report-To", [])) != 1:
+        sys.exit(1)
+    if json.loads(headers["NEL"]) != dict(report_to="cf-nel", success_fraction=0, max_age=604800):
+        sys.exit(1)
+    target = json.loads(headers["Report-To"])
+    url = target["endpoints"][0]["url"]
+    if target != dict(group="cf-nel", max_age=604800, endpoints=[dict(url=url)]):
+        sys.exit(1)
+    if urlsplit(url)._replace(query="").geturl() != "https://a.nel.cloudflare.com/report/v4":
+        sys.exit(1)
+PY
+  else
+    for name in "${REPORTING_HEADERS[@]}"; do
+      if tr -d '\r' <"$dump" | grep -qi "^${name}:"; then bad+=("${name} is sent"); fi
+    done
+  fi
   (( ${#bad[@]} == 0 )) || { local IFS=';'; printf '%s' "${bad[*]}"; return 1; }
 }
 
@@ -838,6 +865,11 @@ check_security_headers() {
     fi
     rm -f "$dump" "$err"
   done
+  if [[ $BASE_URL == "$EDGE_PROBE" ]]; then
+    printf 'probe security headers match the workers.dev policy. Public zone: '
+    BASE_URL=https://automancer.uk check_security_headers
+    return
+  fi
   printf 'the page, its Markdown twin and a 404 all send the %d security headers and no reporting header\n' "${#SECURITY_HEADERS[@]}"
 }
 

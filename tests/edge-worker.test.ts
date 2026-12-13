@@ -284,15 +284,12 @@ describe('edge Worker in front of GitHub Pages', () => {
     expect(res.headers.get('Location')).toBe('https://automancer.uk/services/?utm_campaign=spring%20offer&q=a%3Fb&r=c+d');
   });
 
-  // An upload with no date runs on Cloudflare's 2021 runtime and its legacy URL parser; an upload
-  // that rewrites the module deploys code no test ran.
-  it('deploys this module unchanged, on a dated Workers runtime', () => {
-    const deploy = readFileSync(new URL('../ops/edge/deploy.sh', import.meta.url), 'utf8');
-    const date = /^readonly COMPATIBILITY_DATE=(\d{4}-\d{2}-\d{2})$/m.exec(deploy)?.[1];
-    expect(date, 'deploy.sh sets COMPATIBILITY_DATE').toBeTruthy();
-    expect(Date.parse(`${date}T00:00:00Z`)).toBeLessThanOrEqual(Date.now());
-    expect(deploy).toContain('"main_module": "worker.js"');
-    expect(deploy).not.toMatch(/\bsed\b/);
+  // The release reads the actual module back from Cloudflare. Locally, prove
+  // the configured source digest describes the bytes under test.
+  it('deploys this module unchanged, on a dated Workers runtime', async () => {
+    const { compatibilityDate, source } = await import('../ops/edge/release');
+    expect(compatibilityDate).toBe('2026-11-15');
+    expect(source).toBe('sha256:' + createHash('sha256').update(readFileSync('ops/edge/worker.js')).digest('hex'));
   });
 
   it('sends the same security headers on pages, twins, errors and redirects', async () => {

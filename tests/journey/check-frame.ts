@@ -12,6 +12,9 @@ import type { Page } from '@playwright/test';
 import worker from '../../ops/edge/worker.js';
 import { SECURITY_CHECK_URL } from '../../src/config/site';
 
+// workers.dev cannot frame production's security check. Serve the exact
+// candidate module on the check host with the rehearsal parent, as locally.
+export const EDGE_PROBE = 'https://automancer-site-edge-probe.waseem-d97.workers.dev';
 export const CHECK_FRAME = new RegExp(`^${SECURITY_CHECK_URL.replaceAll('.', '\\.')}`);
 
 /** A stand-in for api.js: draws nothing, and issues a token on render and on every reset. */
@@ -24,7 +27,7 @@ export const TURNSTILE_STUB = `window.turnstile = (() => {
 })(); window.onTurnstileLoad();`;
 
 export async function serveCheckFrame(page: Page, baseURL: string | undefined): Promise<void> {
-  if (process.env.JOURNEY_URL || !baseURL) return;
+  if (!baseURL || (process.env.JOURNEY_URL && baseURL !== EDGE_PROBE)) return;
   const parent = new URL(baseURL).origin;
   await page.route(`${SECURITY_CHECK_URL}**`, async (route) => {
     const request = route.request();
