@@ -27,7 +27,7 @@ export default Alchemy.Stack('AutomancerSiteEdge', {
 }, Effect.gen(function* () {
   if ((yield* Alchemy.Stage) !== config.stage) return yield* Effect.die('Wrong stage for this Worker');
   const worker = yield* Cloudflare.Worker(config.stage === 'production' ? 'Site' : 'Probe', {
-    name: config.script, main: './ops/edge/worker.js', bundle: false,
+    name: config.script, main: './ops/edge/worker.js', bundle: false, rules: [],
     compatibility: { date: compatibilityDate, flags: [] },
     workersDev: { enabled: config.target === 'probe', previewsEnabled: false },
     observability: { enabled: false },
