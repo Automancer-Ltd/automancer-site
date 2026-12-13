@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.13.2 — 13 December 2026
+
+The website now limits which browser features its pages and security check can use.
+
+
 ## v2026.12.13.1 — 13 December 2026
 
 The contact form can cancel a security check and avoids sending the same message twice.
