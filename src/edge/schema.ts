@@ -53,3 +53,7 @@ export function emptyDiagnostic(bytes: Uint8Array) {
 }
 
 export const pageHeader = Schema.is(Schema.Literals(['If-None-Match', 'If-Modified-Since', 'Range', 'If-Range']));
+
+export const storedHeaders = Schema.decodeUnknownOption(Schema.fromJsonString(
+  Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
+));

@@ -1,6 +1,8 @@
+import { KEPT_TAG, PURGE_URL, workersStore } from './store.ts';
+export { KEPT_TAG, PURGE_URL };
 import { UploadFailed, ReportTooLarge, InvalidEnvelope, UnsignedReport } from './failures.ts';
 import { Effect, Option } from 'effect';
-import { browserEvent, emptyDiagnostic, envelopeHeader, itemHeader, keySet, pageHeader, tokenClaims, tokenHeader } from './schema.ts';
+import { browserEvent, emptyDiagnostic, envelopeHeader, itemHeader, keySet, storedHeaders, pageHeader, tokenClaims, tokenHeader } from './schema.ts';
 
 // Edge Worker in front of GitHub Pages for automancer.uk (route automancer.uk/*).
 //
@@ -646,15 +648,11 @@ async function errorReport(request, env) {
 // per page and data centre and changes no bytes anyone is served.
 export const RELEASE_HOOK = '/_edge/release';
 export const RELEASE_AUDIENCE = `${ORIGIN}${RELEASE_HOOK}`;
-export const KEPT_TAG = 'automancer-site-kept';
 export const GITHUB_OIDC = 'https://token.actions.githubusercontent.com';
 const REPOSITORY = 'Automancer-Ltd/automancer-site';
 // GitHub's id for the repository: a repository made later under the same name has another.
 const REPOSITORY_ID = '1168975390';
 export const RELEASE_WORKFLOWS = ['deploy.yml', 'restore.yml'].map((name) => `${REPOSITORY}/.github/workflows/${name}@refs/heads/main`);
-// The automancer.uk zone, whose cache holds every kept copy.
-const ZONE_ID = '4574254c3155f93a8f02aabcf19e00af';
-export const PURGE_URL = `https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache`;
 // A token GitHub dated a little ahead of this data centre's clock is still taken.
 const CLOCK_SKEW_SECS = 60;
 
@@ -730,17 +728,8 @@ async function releaseHook(request, env) {
   if (!env?.EDGE_PURGE_TOKEN) {
     return problem(503, 'Service Unavailable', 'Clearing kept pages is not set up on this edge. Nothing was cleared.', RELEASE_HOOK);
   }
-  let purged;
-  try {
-    const res = await fetch(PURGE_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${env.EDGE_PURGE_TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tags: [KEPT_TAG] }),
-    });
-    purged = res.ok && (await res.json().catch(() => null))?.success === true;
-  } catch {
-    purged = false;
-  }
+  const store = workersStore(undefined, env.EDGE_PURGE_TOKEN);
+  const purged = await Effect.runPromise(Effect.isSuccess(store.purge));
   if (!purged) return problem(502, 'Upstream error', 'Cloudflare did not clear the kept pages. Nothing was cleared.', RELEASE_HOOK);
   return new Response(`${JSON.stringify({ cleared: KEPT_TAG, workflow: claims.workflow_ref, sha: claims.sha })}\n`, {
     status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -1262,20 +1251,21 @@ export function namesTag(ifNoneMatch, etag) {
  * @returns {Promise<Response | null>}
  */
 async function keptPage(request, pathname, file, policy, ctx, dictionary = null) {
-  const cache = /** @type {EdgeCaches | undefined} */ (globalThis.caches)?.default;
-  if (!cache || typeof ctx?.waitUntil !== 'function') {
+  const local = /** @type {EdgeCaches | undefined} */ (globalThis.caches)?.default;
+  if (!local || typeof ctx?.waitUntil !== 'function') {
     const copy = dictionary ? await dictionaryCopy(request, pathname, file, policy) : null;
     if (copy?.dictionary === dictionary) return copy.response;
     copy?.response.body?.cancel().catch(() => {});
     return brotliCopy(request, pathname, file, policy);
   }
+  const cache = workersStore(local);
   const key = pageCacheKey(pathname);
   const dczKey = pageCacheKey(pathname, 'dcz');
   const reload = /no-cache/i.test(`${request.headers.get('Cache-Control') ?? ''},${request.headers.get('Pragma') ?? ''}`);
   // Read alongside the first copy, so a hit waits for one cache read as before.
   const [release, firstKept] = await Promise.all([
     reload ? 0 : knownRelease(cache),
-    reload ? null : cache.match(dictionary ? dczKey : key).catch(() => null),
+    reload ? null : cache.get(dictionary ? dczKey : key).catch(() => null),
   ]);
   // Teach this data centre the release of a page just fetched from Pages, when it is newer, and
   // then keep every other page of that release here too (warmRelease, t26986). Once per view: the
@@ -1314,7 +1304,7 @@ async function keptPage(request, pathname, file, policy, ctx, dictionary = null)
     }
     firstKept.body?.cancel().catch(() => {});
   }
-  const kept = reload ? null : dictionary ? await cache.match(key).catch(() => null) : firstKept;
+  const kept = reload ? null : dictionary ? await cache.get(key).catch(() => null) : firstKept;
   if (kept) {
     const copy = usable(kept);
     if (copy) {
@@ -1338,7 +1328,7 @@ async function keptPage(request, pathname, file, policy, ctx, dictionary = null)
   const fresh = await brotliCopy(new Request(atOrigin(pathname)), pathname, file, policy);
   if (!fresh?.body || fresh.status !== 200) {
     fresh?.body?.cancel().catch(() => {});
-    ctx.waitUntil(cache.delete(key).catch(() => {}));
+    ctx.waitUntil(cache.drop(key).catch(() => {}));
     return null;
   }
   const [visitor, keep] = fresh.body.tee();
@@ -1375,10 +1365,10 @@ function releaseOf(headers) {
 
 /**
  * The newest release this data centre has fetched a page from (RELEASE_KEY), or 0 when none is kept.
- * @param {Cache} cache
+ * @param {import('./store.ts').KeptPages} cache
  */
 async function knownRelease(cache) {
-  const kept = await cache.match(new Request(atOrigin(RELEASE_KEY))).catch(() => null);
+  const kept = await cache.get(new Request(atOrigin(RELEASE_KEY))).catch(() => null);
   kept?.body?.cancel().catch(() => {});
   const at = Number(kept?.headers.get(KEPT_RELEASE));
   return Number.isFinite(at) && at > 0 ? at : 0;
@@ -1387,7 +1377,7 @@ async function knownRelease(cache) {
 /**
  * Keep the release `headers` were published in as this data centre's newest, when it is newer than
  * `known`. Resolves to that release (ms) when it was newer, or 0.
- * @param {Cache} cache
+ * @param {import('./store.ts').KeptPages} cache
  * @param {Headers | HeaderList} headers
  * @param {number} known
  */
@@ -1399,7 +1389,7 @@ async function noteRelease(cache, headers, known) {
 }
 
 const releaseMark = (/** @type {number} */ at) => new Response('', {
-  headers: { 'Cache-Control': `max-age=${PAGE_CACHE_SECONDS}`, 'Cache-Tag': KEPT_TAG, [KEPT_RELEASE]: String(at) },
+  headers: { 'Cache-Control': `max-age=${PAGE_CACHE_SECONDS}`, [KEPT_RELEASE]: String(at) },
 });
 
 // Every page of a release kept at once (t26986). Kept copies alone left the first view of each
@@ -1432,12 +1422,12 @@ const SITEMAP_INDEX = '/sitemap-index.xml';
 /**
  * Fetch and keep both copies of every sitemap page in this data centre, once per release `at`,
  * but the copy `skip` names (the view that taught the release fetched it already).
- * @param {Cache} cache
+ * @param {import('./store.ts').KeptPages} cache
  * @param {number} at
  * @param {{ path: string, coding: string }} skip
  */
 async function warmRelease(cache, at, skip) {
-  const done = await cache.match(new Request(atOrigin(WARM_KEY))).catch(() => null);
+  const done = await cache.get(new Request(atOrigin(WARM_KEY))).catch(() => null);
   done?.body?.cancel().catch(() => {});
   if (!newerRelease(at, Number(done?.headers.get(KEPT_RELEASE)) || 0)) return;
   await cache.put(new Request(atOrigin(WARM_KEY)), releaseMark(at));
@@ -1491,17 +1481,13 @@ export async function sitemapPages() {
 function keptHeaders(kept) {
   const at = Number(kept.headers.get(KEPT_AT));
   if (!(Date.now() - at < PAGE_CACHE_SECONDS * 1000)) return null;
-  try {
-    const headers = JSON.parse(kept.headers.get(KEPT_HEADERS) ?? '');
-    return Array.isArray(headers) ? headers : null;
-  } catch {
-    return null;
-  }
+  const headers = Option.getOrNull(storedHeaders(kept.headers.get(KEPT_HEADERS)));
+  return headers?.map(([name, value]) => [name, value]) ?? null;
 }
 
 /**
  * Fetch the page from Pages again and keep it; a page Pages no longer has is dropped.
- * @param {Cache} cache
+ * @param {import('./store.ts').KeptPages} cache
  * @param {Request} key
  * @param {string} pathname
  * @param {BuiltFile} file
@@ -1512,14 +1498,14 @@ async function keepPage(cache, key, pathname, file, policy, learn) {
   const fresh = await brotliCopy(new Request(atOrigin(pathname)), pathname, file, policy);
   if (!fresh?.body || fresh.status !== 200) {
     fresh?.body?.cancel().catch(() => {});
-    return cache.delete(key);
+    return cache.drop(key);
   }
   return Promise.all([putPage(cache, key, fresh.headers, fresh.body), learn(fresh.headers)]);
 }
 
 /**
  * Fetch the page's dictionary copy from Pages again and keep it with its hash; drop it when Pages has none.
- * @param {Cache} cache
+ * @param {import('./store.ts').KeptPages} cache
  * @param {Request} key
  * @param {string} pathname
  * @param {BuiltFile} file
@@ -1528,7 +1514,7 @@ async function keepPage(cache, key, pathname, file, policy, learn) {
  */
 async function keepDictionaryPage(cache, key, pathname, file, policy, learn) {
   const copy = await dictionaryCopy(new Request(atOrigin(pathname)), pathname, file, policy);
-  if (!copy) return cache.delete(key);
+  if (!copy) return cache.drop(key);
   return Promise.all([putPage(cache, key, copy.response.headers, copy.response.body, copy.dictionary), learn(copy.response.headers, 'dcz')]);
 }
 
@@ -1536,7 +1522,7 @@ async function keepDictionaryPage(cache, key, pathname, file, policy, learn) {
 // back exactly the bytes it was given; the page's headers ride along and are restored on the way
 // out, and a dictionary copy carries the hash of the dictionary it was made with.
 /**
- * @param {Cache} cache
+ * @param {import('./store.ts').KeptPages} cache
  * @param {Request} key
  * @param {Headers} headers
  * @param {ReadableStream<Uint8Array>} body
@@ -1548,7 +1534,6 @@ function putPage(cache, key, headers, body, dictionary = null) {
     headers: {
       'Content-Type': 'application/octet-stream',
       'Cache-Control': `max-age=${PAGE_CACHE_SECONDS}`,
-      'Cache-Tag': KEPT_TAG,
       [KEPT_HEADERS]: JSON.stringify(own),
       [KEPT_AT]: String(Date.now()),
       ...(dictionary && { [KEPT_DICTIONARY]: dictionary }),
