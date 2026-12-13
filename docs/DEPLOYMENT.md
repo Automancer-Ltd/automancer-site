@@ -271,8 +271,7 @@ Rotate the Worker's key: create a key on the project (`sentry-guarded`
 inside the same Executor program so the value never leaves it, check `check_error_tunnel_signs`,
 then deactivate the old one (`projects.updateProjectKey` `isActive: false`). Undo: reactivate
 `6dc470c0…`, set the repository variable back to its DSN (the value is in that key's `dsn`), and
-deploy the previous Worker version (`deploy.sh` at the previous commit, which uploads no
-bindings).
+restore the previous Worker version by its Cloudflare version ID.
 A new third-party request needs its origin added here first, deliberately. Turnstile was checked
 on production's real origin with this policy swapped in: the widget and its frame load with no
 refusal on the page, exactly as before (Turnstile's own frame logs its own CSP lines, unrelated). A page's own
@@ -338,15 +337,39 @@ vulnerability reporting is enabled on `Automancer-Ltd/automancer-site`.
 Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updateProjectKey`) and
 `github-full-access` (`repos.disablePrivateVulnerabilityReporting`).
 
-- **Deploy it:** `ops/edge/deploy.sh` (Executor `cloudflare-full-access`, account "Waseem
-  Cloudflare", the Automancer account, which has held the zone since 23 Oct 2026). A merged change to `worker.js`
-  is not live until this runs. Try it first with
-  `ops/edge/deploy.sh automancer-site-edge-probe` (workers.dev, real origin). Its workers.dev
-  address (`https://automancer-site-edge-probe.waseem-d97.workers.dev`) is off between uses: turn it
-  on with `api.workerScript.workerScriptPostSubdomain` `{enabled: true}`, and off again afterwards.
-  Compare the probe with the live Worker: `node ops/edge/probe-matrix.mjs <base-url>` asks each
-  the same 28 awkward questions (twins, 404s, the API, legacy URLs with encoded queries, doubled
-  slashes) and prints one JSON line per answer; diff the two runs.
+- **Build the Worker.** Edit `src/edge/` and run `checkq -- pnpm run edge:build`.
+  Commit the standalone module in `ops/edge/worker.js` with its source. The integrity and restore
+  jobs can read it without installing packages. Lint and deployment both check a fresh build
+  against the committed bytes. Run `checkq -- pnpm run verify` from the branch.
+- **Deploy the Worker.** Use the clean pull request branch before merging. The wrapper reads
+  `AUT_SITE_CLOUDFLARE_EDGE_DEPLOY_TOKEN` through bwrun. Use only this site credential.
+  Alchemy reads remote state using the matching account's state login. A fresh login can fail
+  at Cloudflare's preview exchange (t33717). Keep the existing login for that account and
+  state endpoint. Never copy credentials into a file or the command line.
+  The probe and production have separate state. Only production owns DNS, routes and settings.
+  The zone is referenced by ID. The stack retains resources, keeps the rate limit namespace
+  and inherits secret bindings by name. Read each plan before applying it. Stop on any deletion,
+  replacement, orphan or unexpected creation. Record the active production version for rollback.
+
+  1. Run `ops/edge/deploy.sh closed plan`, then `ops/edge/deploy.sh closed apply`.
+     This uploads to the private probe and checks the module, bindings and exposure.
+     Only a missing probe can use `bootstrap plan` and `bootstrap apply`. Restore its
+     Sentry secret through Executor before the ordinary closed rehearsal.
+  2. Run `ops/edge/deploy.sh probe plan`, then `ops/edge/deploy.sh probe apply`.
+     This opens only the stable workers.dev address. Version previews stay off.
+  3. Set `probe=https://automancer-site-edge-probe.waseem-d97.workers.dev`.
+     Compare `checkq -- node ops/edge/probe-matrix.mjs "$probe"` with the same 28 requests
+     to `https://automancer.uk`. Ignore timings and the two workers.dev reporting headers
+     described below. Run `checkq -- ops/verify-production.sh --expected-revision <live-pages-sha7> "$probe"`
+     and `checkq -- env JOURNEY_URL="$probe" pnpm run journey`. The probe reads the current
+     Pages release. Its journey serves the candidate check frame with the probe as parent.
+     The production frame accepts only the public site. Both checks still test the public
+     site's ban on reporting headers.
+  4. Close the probe after testing, even on failure. Repeat the closed plan and apply.
+     Verify workers.dev and version previews are disabled.
+  5. After checks pass, run `ops/edge/deploy.sh production plan`, then
+     `ops/edge/deploy.sh production apply`. Production requires the exact module already
+     on the probe. Verify the live hash before merging. The merge publishes Pages separately.
 - **Changing the display-font hint:** the Worker reads up to the first 4 KiB of the HTML it serves
   and sends Syne's existing preload in the `Link` header, using the URL from that release.
   The in-document preload still works if the Worker is rolled back. Verify a GET to the probe
@@ -496,8 +519,7 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
     Then run `ops/perf/kept-release.sh` from two machines that reach different data centres
     (auto-vps: Vienna; auto-hst: London or Manchester) before any other view there: no page is
     behind the live release.
-  - **Roll back:** revert the pull request, then deploy `main`'s `worker.js` (`ops/edge/deploy.sh`)
-    and delete the token. Kept copies under `/.edge-cache/v2/` are then never read and drop out
+  - **Roll back:** restore the preceding Worker version and revert the pull request. Retain the purge secret. Kept copies under `/.edge-cache/v2/` are then never read and drop out
     after 7 days.
 - **Earlier releases' files stay served (t26531, 25 Nov 2026):** a kept page can be several
   releases old on a quiet page (seen live on 25 Nov: 4 of 10 pages were copies from 24-25 Nov),
@@ -525,19 +547,13 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
   Deploy the Worker before merging so the new live journey can pass. To roll back both,
   revert the merge through a pull request, let Pages publish, then deploy the preceding Worker
   version. Direct file downloads keep their origin range support.
-- **Runtime (t21891, 20 Nov 2026):** `deploy.sh` uploads `worker.js` byte for byte as an ES module
-  through Cloudflare's JSON Workers API (`api.versions.createWorkerVersion`, `deploy=true`) with
-  `COMPATIBILITY_DATE`, then reads the date back. Before t21891 it rewrote the module into a
-  service-worker script with no date, because the Executor gateway could not send the multipart
-  upload; Cloudflare ran that on its 2021 runtime, whose URL parser re-encoded legacy redirects
-  (`?utm_campaign=spring%20offer` arrived as `spring+offer`). On the standard parser
-  `new URL('//services/', ORIGIN)` names the host `services`, so build origin URLs with
-  `atOrigin()`. Executor checks the version body against Cloudflare's response schema, so the
-  body carries empty `id`, `number`, `urls` and `created_on`; Cloudflare ignores them. To move the
-  date forward, read every compatibility flag that turned on since the old date, rehearse on the
-  probe, and diff it against production. Roll back by deploying the previous version
-  (`api.workerVersions.workerVersionsListVersions` lists them; every upload names its commit in
-  `workers/message`), or run the previous commit's `deploy.sh`.
+- **Runtime (t21891).** Alchemy uploads one prebuilt ES module with bundling disabled and
+  an empty file rule list. Without that list the provider also uploads nearby JavaScript files.
+  The wrapper reads back the module bytes from Cloudflare, the runtime date and flags,
+  inherited secrets by name, rate limit and workers.dev exposure. Before changing the date
+  in `ops/edge/release.ts`, read every compatibility flag that turned on since the old date.
+  Rehearse on the probe and compare legacy redirects with production. The standard parser
+  reads `new URL('//services/', ORIGIN)` as a host named `services`. Use `atOrigin()`.
 - **Which Worker is live (t25749, 24 Nov 2026):** every response names the source the live
   Worker was deployed from, `X-Edge-Source: sha256:<hex>`. `deploy.sh` hashes the bytes it
   uploads and binds the hash as the plain-text `EDGE_SOURCE` (the module itself is uploaded
@@ -556,7 +572,7 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
   between. The merge's `deploy` job reads the Worker back (its source and its headers), so a
   Worker deployed after the merge turns that release red. A Worker change that needs files Pages
   does not serve yet goes in a later pull request than those files. If a pull request whose
-  Worker you deployed is closed without merging, deploy `main`'s `worker.js` again at once.
+  Worker you deployed is closed without merging, restore the recorded Worker version at once.
 - **Zone settings it relies on:** `email_obfuscation` off (it rewrites mailto links),
   `browser_check` off (it challenges agents), `browser_cache_ttl` 0 (respect GitHub's
   `max-age=600`), `security_header` HSTS `max-age=15552000` with `include_subdomains` off and
@@ -569,9 +585,12 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
   verifier fails if they come back. Undo: `api.nelSettings.nelSettingsEdit` `{value: {enabled:
   true}}` on the zone (Executor `cloudflare-full-access`). The workers.dev probe still carries
   Cloudflare's account-level NEL, so compare it with production ignoring those two headers.
-- **Undo:** there is no DNS-only fallback any more: the apex has no origin of its own (below). To
-  undo a bad Worker, deploy the previous version (`workerVersionsListVersions`, then
-  `ops/edge/deploy.sh` at that commit).
+- **Undo the Worker.** The apex has no DNS-only fallback. Use Cloudflare's
+  `cf workers deployments create` with the scoped site credential to send 100% of traffic
+  to the recorded previous version of `automancer-site-edge`. Read back the active deployment
+  and check its source header against the previous module. No rebuild or upload is needed.
+  If Pages also needs restoring, use the signed archive and `restore.yml` as described under
+  Rollback. Revert the faulty changes in Git before the next release.
 
 ### The origin: the Pages project address (t22925, 21 Nov 2026)
 
@@ -635,10 +654,8 @@ click between pages, the page and its query, such as `?service=`), `Accept-Langu
 Now `pagesRequest()` sends only the method and `If-None-Match`, `If-Modified-Since`, `Range` and
 `If-Range`, so 304s still work, as do 206s for direct file downloads. GitHub sees Cloudflare's Workers address
 (`2a06:98c0:3600::103`), not the visitor's. `tests/edge-worker.test.ts` fails if any other header
-reaches the Pages stand-in. To see what an origin receives, upload `worker.js` with `PAGES_HOST`
-set to `httpbin.org` and `PAGES_PATH` set to `/anything` to the probe (`ops/edge/deploy.sh
-automancer-site-edge-probe <file>`), ask it for `/services/` with `Accept: application/json` and
-read the echoed headers. Then put main's `worker.js` back on the probe. Visitors who open the project
+reaches the Pages stand-in. Run `checkq -- pnpm exec vitest run tests/edge-worker.test.ts`
+to check those outbound requests against the committed module. Visitors who open the project
 address directly still reach GitHub themselves, and the guard above sends them to `automancer.uk`.
 
 Undo (only if the Worker can no longer read the project address): put back the four `A` records,
