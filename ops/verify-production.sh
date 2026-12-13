@@ -2706,18 +2706,21 @@ PY
 
   CHECK_URL=$BASE_URL
   local mutation
-  for mutation in framed_anywhere connects stale_hash extra_script serves_more; do
+  for mutation in framed_anywhere connects stale_hash extra_script serves_more wide_features; do
     case $mutation in
       framed_anywhere) label="the security check frame may be framed only by automancer.uk" ;;
       connects) label="the security check frame may connect nowhere" ;;
       stale_hash) label="the security check frame's own script is the one its policy allows" ;;
       extra_script) label="the security check frame runs scripts only from Turnstile's entry point" ;;
       serves_more) label="the check host serves nothing but the frame" ;;
+      wide_features) label="the security check frame passes Turnstile only its own browser features" ;;
     esac
     for variant in "$mutation" good; do
-      python3 - "$SELFTEST_SCENARIO" "$variant" <<'PY'
+      python3 - "$SELFTEST_SCENARIO" "$variant" "$CHECK_PERMISSIONS" <<'PY'
 import base64, hashlib, json, sys
-out, variant = sys.argv[1:3]
+out, variant, permissions = sys.argv[1:4]
+if variant == "wide_features":
+    permissions = "camera=(), microphone=(), geolocation=()"
 script = "window.onTurnstileLoad=()=>{};"
 digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
 if variant == "stale_hash":
@@ -2735,7 +2738,7 @@ missing = {"status": 200, "body": "<html>page</html>", "headers": {"Content-Type
     {"status": 404, "body": "Not found", "headers": {"Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"}}
 open(out, "w").write(json.dumps({
     "routes": {
-        "/": {"status": 200, "body": body, "headers": {"Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "; ".join(policy)}},
+        "/": {"status": 200, "body": body, "headers": {"Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "; ".join(policy), "Permissions-Policy": permissions}},
         "/contact/": missing,
     },
     "default": {"status": 404, "body": ""},
