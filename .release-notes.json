@@ -11,6 +11,54 @@
     {
       "pattern": "^Harden site builds with pnpm 12\\.25\\.1 \\(t30280\\)$",
       "reason": "Build tool upgrade (pnpm and its lockfile) and a deployment note. The pages a visitor sees are unchanged. 0feadf01be1b, t30885, 2026-12-01."
+    },
+    {
+      "pattern": "^E1: Pin Effect and XState and introduce the Worker entry point$",
+      "reason": "Moves the edge Worker onto Effect and XState as an internal rewrite; visitors get the same security headers and pages. bbf7bab, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^E2: Decode signed release claims and single-item reports with Effect Schema$",
+      "reason": "Internal rewrite of how the edge Worker reads release claims and error reports; the security headers and error-report answers visitors see are unchanged. 08363e3, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^E3: Isolate exact-key page reads and global release purges behind one store$",
+      "reason": "Internal rewrite of how the edge Worker keeps and clears pages; the pages a visitor gets are unchanged. e4ecf69, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^E4: Run request-scoped Effect actors and bundle the isolated frame with the Worker$",
+      "reason": "Internal rewrite and bundling of the edge Worker and the security-check frame; the frame's messages to the form and the headers visitors get are unchanged. c82bb2b, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^E6: Adopt the site and a separate probe in retained Cloudflare stacks$",
+      "reason": "Deployment setup for the edge Worker in Cloudflare; nothing a visitor sees changes. a1f0e06, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^E7: Deploy only the committed module through the scoped Alchemy plan$",
+      "reason": "Deployment script change for the edge Worker; nothing a visitor sees changes. a7d3b3a, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^Limit the prebuilt Worker upload to the entry module only$",
+      "reason": "Deployment configuration for the edge Worker upload; nothing a visitor sees changes. bcf7856, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^Verify the rehearsal host and the public reporting policy separately$",
+      "reason": "Production checks and test setup only; nothing a visitor sees changes. 83f0902, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^Run routing and typed failures in one Effect scope and require rehearsed Worker bytes$",
+      "reason": "Internal rewrite of the edge Worker's routing and failure handling, with the same headers and answers visitors get; deployment checks changed too. f2145c5, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^Allow only Alchemy’s five plain metadata bindings beside the site bindings$",
+      "reason": "Deployment check for the edge Worker's Cloudflare settings; nothing a visitor sees changes. a5ea08f, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^Document the scoped rehearsal, release and version-only rollback$",
+      "reason": "Deployment documentation only; the pages a visitor sees are unchanged. 9d09a9a, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^Stack audit: keep Astro and Pages, move the edge Worker onto Effect \\(t35612\\)$",
+      "reason": "Audit document for the edge Worker's move onto Effect; it is not part of the site. b91181f, t36205, 2026-12-13."
     }
   ]
 }
