@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.13.1 — 13 December 2026
+
+The contact form can cancel a security check and avoids sending the same message twice.
+
+
 ## v2026.12.12.1 — 12 December 2026
 
 Every page now refuses injected styling, while keeping the same appearance across all 70 checked page views.
