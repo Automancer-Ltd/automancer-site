@@ -320,7 +320,7 @@ and unversioned scripts keep GitHub's ten minutes in browsers (a page is also ke
 one view behind Pages at most: "Pages kept at the edge" below). Change a file under `/assets/` under a new name
 if visitors must see it at once. Every response it returns carries the same security
 headers (`SECURITY_HEADERS`: HSTS, `nosniff`, Referrer-Policy, a framing/base/object CSP,
-Permissions-Policy and `Cross-Origin-Opener-Policy: same-origin`) and no reporting header (`NEL`,
+a Permissions-Policy that names every browser feature (below) and `Cross-Origin-Opener-Policy: same-origin`) and no reporting header (`NEL`,
 `Report-To`, `Reporting-Endpoints` are stripped; t22383), which `ops/verify-production.sh` reads back on a page, its Markdown twin and
 a 404; SVG and XML responses (`image/svg+xml`, `application/xml`) get a full `default-src 'none'`
 and Trusted Types CSP header (`XML_DOCUMENT_CSP`), and every legacy `.html` path variant
@@ -708,6 +708,39 @@ Undo: revert the PR (Contact loads Turnstile in the page again; the old CSP come
 The frame host can stay; to remove it, delete the route and the DNS record (Executor
 `cloudflare-full-access` `workerRoutes.workerRoutesDeleteRoute`,
 `dnsRecordsForAZone.dnsRecordsForAZoneDeleteDnsRecord`) after the revert is live.
+
+## Pages may use only the browser features they need (Permissions-Policy, t36162)
+
+A browser grants a page every feature its Permissions-Policy leaves unnamed. Until 13 Dec 2026 the
+Worker named only the camera, microphone and location, so Chromium let every page use 74 of the
+78 features it knows: USB, serial and HID devices, payments, passkeys, screen capture, reading the
+clipboard, the visitor's local network, on-device AI, and client hints for the device model and
+exact browser version. The site uses one of them. A script that ever ran on a page (a compromised
+dependency, or an injection the CSP missed) could have reached them all.
+
+`src/edge/permissions.ts` now names every feature the journey's Chromium knows, in three lists:
+
+- `PAGE_FEATURES`: the clipboard write behind the copy buttons, for the page itself.
+- `CHECK_FEATURES`: the 13 features Turnstile held in its widget frame before this change,
+  measured in Chromium. It still holds exactly these. A page can pass a feature to a frame only
+  while it holds that feature itself. So pages keep these too, for themselves and
+  `https://check.automancer.uk` alone, and the check frame passes them to
+  `https://challenges.cloudflare.com` alone. Turnstile asks for fullscreen, autoplay and a few
+  more in its own frame. Those are `'self'` features by default, so it never held them here.
+- `DENIED_FEATURES`: the other 64, refused everywhere.
+
+Measured in Chromium on production before this change, a page allowed 74 features, the check frame
+15 and Turnstile's frame 13. After it, a page allows 14 (the clipboard write and the 13 it passes
+on), the check frame 13 and Turnstile 13, the same ones. The journey
+(`security.spec.ts`, "hold only the browser features they use") reads `document.featurePolicy` on
+a page, the check frame and a stand-in widget frame. It fails when that Chromium knows a feature
+the file does not name, or no longer knows one it does. After a Playwright update, deny the new
+feature there unless the site needs it. `check_security_headers` and `check_security_check_frame`
+compare both headers exactly (`PAGE_PERMISSIONS` and `CHECK_PERMISSIONS`, built in the same order
+in `ops/verify-production.sh`). Firefox and Safari ignore the header, as before. The journey reads
+the clipboard back from another origin, because pages now refuse `clipboard-read`.
+
+Undo: deploy the previous Worker version (Rollback), then revert the pull request.
 
 ## Mail to automancer.uk must use TLS (MTA-STS, t29449)
 
