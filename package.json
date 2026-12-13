@@ -10,6 +10,7 @@
   "scripts": {
     "prepare": "astro sync",
     "dev": "astro dev",
+    "dev:sentry": "sentry local run --session automancer-site -- pnpm run dev",
     "build": "astro build",
     "serve": "node ops/edge/local.mjs dist",
     "astro": "astro",
@@ -45,6 +46,7 @@
     "esbuild": "0.28.2",
     "happy-dom": "^21.0.4",
     "oxlint": "^1.95.0",
+    "sentry": "4.8.0",
     "tsrs": "7.1.0-beta.tsrs5",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"

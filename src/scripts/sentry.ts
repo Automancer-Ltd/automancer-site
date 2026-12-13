@@ -20,6 +20,22 @@ const dsn = import.meta.env.PUBLIC_AUT_SENTRY_WEB_DSN;
 const builtFrom = () =>
   document.querySelector<HTMLMetaElement>('meta[name="build-revision"]')?.content || undefined;
 
+// Sentry Local, for agents in development only (t36416): `pnpm run dev:sentry` sets
+// PUBLIC_SENTRY_SPOTLIGHT, and the page then reports its errors and page-load traces to the
+// local receiver (`sentry local event list automancer-site --json`), never to Sentry. DEV is
+// false in every build, so Vite drops this branch and production ships the same bytes.
+const spotlight = import.meta.env.PUBLIC_SENTRY_SPOTLIGHT;
+if (import.meta.env.DEV && spotlight) {
+  import('@sentry/browser')
+    .then(({ init, spotlightBrowserIntegration, browserTracingIntegration }) =>
+      init({
+        environment: 'development',
+        integrations: [browserTracingIntegration(), spotlightBrowserIntegration({ sidecarUrl: spotlight })],
+        tracesSampleRate: 1,
+      }))
+    .catch((error: unknown) => console.warn('Sentry Local did not start', error));
+}
+
 if (import.meta.env.PROD && dsn) {
   const pending: unknown[] = [];
   const onError = (event: ErrorEvent) => report(event.error ?? event.message);
