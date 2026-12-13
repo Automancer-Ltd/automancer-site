@@ -84,14 +84,27 @@ readonly PAGE_PERMISSIONS CHECK_PERMISSIONS
 # Sent by the edge Worker (ops/edge/worker.js SECURITY_HEADERS) on every
 # response; HSTS matches the automancer.uk zone security_header setting
 # (t15574). Read back on a page, its Markdown twin and a 404, exact values.
+#
+# The Permissions-Policy value is written out in full, rather than
+# "${PAGE_PERMISSIONS}", because the hosted siteVerify schedule reads this
+# block without running the shell (docs/DEPLOYMENT.md, Watching production): a
+# placeholder would be compared as literal text and fail every run. The guard
+# below the array keeps the literal equal to PAGE_PERMISSIONS, and
+# tests/permissions.test.ts keeps that equal to src/edge/permissions.ts.
 readonly SECURITY_HEADERS=(
   "Strict-Transport-Security: max-age=15552000"
   "X-Content-Type-Options: nosniff"
   "Referrer-Policy: strict-origin-when-cross-origin"
   "Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
-  "Permissions-Policy: ${PAGE_PERMISSIONS}"
+  'Permissions-Policy: accelerometer=(), autoplay=(), camera=(), captured-surface-control=(), ch-device-memory=(), ch-downlink=(), ch-dpr=(), ch-ect=(), ch-prefers-color-scheme=(), ch-prefers-reduced-motion=(), ch-prefers-reduced-transparency=(), ch-rtt=(), ch-ua-arch=(), ch-ua-bitness=(), ch-ua-form-factors=(), ch-ua-full-version=(), ch-ua-full-version-list=(), ch-ua-model=(), ch-ua-platform-version=(), ch-ua-wow64=(), ch-viewport-height=(), ch-viewport-width=(), ch-width=(), clipboard-read=(), compute-pressure=(), cross-origin-isolated=(), deferred-fetch=(), digital-credentials-create=(), digital-credentials-get=(), display-capture=(), encrypted-media=(), focus-without-user-activation=(), fullscreen=(), geolocation=(), gyroscope=(), hid=(), identity-credentials-get=(), idle-detection=(), keyboard-map=(), language-detector=(), language-model=(), local-fonts=(), local-network=(), local-network-access=(), loopback-network=(), magnetometer=(), microphone=(), midi=(), on-device-speech-recognition=(), otp-credentials=(), payment=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), speaker-selection=(), summarizer=(), sync-xhr=(), translator=(), unload=(), usb=(), web-app-installation=(), window-management=(), xr-spatial-tracking=(), clipboard-write=(self), aria-notify=(self "https://check.automancer.uk"), ch-save-data=(self "https://check.automancer.uk"), ch-ua=(self "https://check.automancer.uk"), ch-ua-high-entropy-values=(self "https://check.automancer.uk"), ch-ua-mobile=(self "https://check.automancer.uk"), ch-ua-platform=(self "https://check.automancer.uk"), deferred-fetch-minimal=(self "https://check.automancer.uk"), gamepad=(self "https://check.automancer.uk"), media-playback-while-not-visible=(self "https://check.automancer.uk"), picture-in-picture=(self "https://check.automancer.uk"), private-state-token-issuance=(self "https://check.automancer.uk"), private-state-token-redemption=(self "https://check.automancer.uk"), storage-access=(self "https://check.automancer.uk")'
   "Cross-Origin-Opener-Policy: same-origin"
 )
+# A shell-free reader (estate-watch) sees only the literal above; fail loudly here if it and the
+# Worker's lists ever drift apart.
+[[ ${SECURITY_HEADERS[4]} == "Permissions-Policy: ${PAGE_PERMISSIONS}" ]] || {
+  printf 'SECURITY_HEADERS[4] is not "Permissions-Policy: ${PAGE_PERMISSIONS}"; the literal and the lists above disagree\n' >&2
+  exit 1
+}
 # Never sent: each tells the visitor's browser to post reports to a server for
 # days after the visit, outside the page's CSP (Cloudflare's zone setting
 # "nel" added the first two to every response until t22383). The Worker

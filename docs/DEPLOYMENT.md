@@ -130,7 +130,9 @@ The auto-vps timer `automancer-site-production-verify.timer` that ran this scrip
 
 The hosted schedule needs no deploy: it reads `ops/verify-production.sh` from GitHub each run. It parses the
 `readonly` constants at the top of the script, so keep their shape (one `readonly NAME=` per line, quoted values). A
-shape it cannot read fails its run and names the constant.
+shape it cannot read fails its run and names the constant. A value it compares must be written out in full, never
+computed in the shell: `SECURITY_HEADERS` carries the page `Permissions-Policy` as a literal, and
+`tests/permissions.test.ts` keeps that literal and the check frame's policy equal to `src/edge/permissions.ts`.
 
 **Sentry fails silently by design of the guard.** `src/scripts/sentry.ts` initialises only when
 `PROD && dsn`, so an unset or wrong `PUBLIC_AUT_SENTRY_WEB_DSN` repository variable builds and
