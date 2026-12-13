@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { SECURITY_CHECK_URL } from '../../src/config/site';
-import { CHECK_FRAME, serveCheckFrame, stubTurnstile } from './check-frame';
+import { CHECK_FRAME, EDGE_PROBE, serveCheckFrame, stubTurnstile } from './check-frame';
 
 test.beforeEach(({ page, baseURL }) => serveCheckFrame(page, baseURL));
 
@@ -251,7 +251,21 @@ test('a site that opens a page in a window cannot take it over, and no page asks
   );
   for (const path of ['/', '/contact/']) {
     const response = await page.request.get(new URL(path, baseURL).href);
-    for (const name of ['nel', 'report-to', 'reporting-endpoints']) expect(response.headers()[name], `${path} ${name}`).toBeUndefined();
+    // Cloudflare adds account-level reporting after workers.dev returns.
+    // Check the documented provider headers and the real zone independently.
+    if (baseURL === EDGE_PROBE) {
+      const headers = response.headers();
+      expect(headers['reporting-endpoints']).toBeUndefined();
+      if (headers.nel || headers['report-to']) {
+        expect(JSON.parse(headers.nel)).toEqual({ report_to: 'cf-nel', success_fraction: 0, max_age: 604800 });
+        expect(JSON.parse(headers['report-to'])).toEqual({
+          group: 'cf-nel', max_age: 604800,
+          endpoints: [{ url: expect.stringMatching(/^https:\/\/a\.nel\.cloudflare\.com\/report\/v4\?/) }],
+        });
+      }
+    }
+    const site = baseURL === EDGE_PROBE ? await page.request.get('https://automancer.uk' + path) : response;
+    for (const name of ['nel', 'report-to', 'reporting-endpoints']) expect(site.headers()[name], `${path} ${name}`).toBeUndefined();
 
     await page.goto('https://opener.example/');
     const popupEvent = context.waitForEvent('page');
