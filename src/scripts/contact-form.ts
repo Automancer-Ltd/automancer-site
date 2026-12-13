@@ -22,6 +22,7 @@
  * Astro bundles this module into the page itself (it imports nothing at run time), and its CSP
  * hash is added to the page's policy, as before.
  */
+import { securityCheck } from './security-check';
 import {
   ENDPOINT_URL, FIELD_LIMITS, LEAD_ERROR_COPY, LEAD_ERROR_FALLBACK, REPLY_ADDRESS_SHAPE, SECURITY_CHECK_URL,
 } from '../config/site';
@@ -253,50 +254,49 @@ function start(form: HTMLFormElement): void {
 
   // A reader may be here for the phone number. Start the check only when
   // someone uses the form, early enough to run while they fill it in.
-  let turnstileState: 'idle' | 'loading' | 'loaded' | 'ready' | 'failed' = 'idle';
+  let check = securityCheck.initialState;
   let turnstileLoadTimer: ReturnType<typeof setTimeout> | undefined;
   let turnstileRenderTimer: ReturnType<typeof setTimeout> | undefined;
   let lastInputAt = 0;
   let checkFrame: HTMLIFrameElement | null = null;
-  let checkToken = '';
-  // A Send pressed while the check is still loading or drawing waits for its token.
-  let tokenWaiter: ((token: string | null) => void) | null = null;
-  function settleWaiter(token: string | null): void {
-    const waiter = tokenWaiter;
-    tokenWaiter = null;
-    waiter?.(token);
+
+  function step(event: Parameters<typeof securityCheck.transition>[1]) {
+    const previous = check;
+    [check] = securityCheck.transition(check, event);
+    if (previous.context.resume && !check.context.resume) {
+      previous.context.resume(event.type === 'edit' ? null : check.context.token);
+    }
+    return check !== previous;
   }
-  function tokenSoon(ms: number): Promise<string | null> {
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => settleWaiter(''), ms);
-      tokenWaiter = (token) => {
+
+  function submitToken(): Promise<string | null> {
+    return new Promise(resolve => {
+      const timer = setTimeout(() => step({ type: 'timeout' }), 8_000);
+      const resume = (token: string | null) => {
         clearTimeout(timer);
         resolve(token);
       };
+      if (!step({ type: 'submit', resume })) resume(null);
+      else if (check.value === 'sending') resume(check.context.token);
     });
   }
 
-  function turnstileToken(): string {
-    return checkToken;
-  }
   function askCheck(securityCheck: 'render' | 'reset'): void {
     checkFrame?.contentWindow?.postMessage({ securityCheck }, CHECK_ORIGIN);
   }
   function securityCheckUnavailable(): void {
     clearTimeout(turnstileLoadTimer);
     clearTimeout(turnstileRenderTimer);
-    checkToken = '';
-    turnstileState = 'failed';
+    if (!step({ type: 'error' })) return;
     showDeliveryError(SECURITY_CHECK_COPY);
-    settleWaiter('');
   }
   function resetTurnstile(): void {
-    checkToken = '';
+    step({ type: 'refused' });
     askCheck('reset');
   }
   function renderTurnstile(): void {
     clearTimeout(turnstileRenderTimer);
-    turnstileState = 'ready';
+    if (check.value !== 'waiting' && !step({ type: 'render' })) return;
     // A late load can still render. Leave the email and copy controls
     // available in case the visitor has already started using them.
     if (errEl.textContent === SECURITY_CHECK_COPY) clearError();
@@ -313,23 +313,21 @@ function start(form: HTMLFormElement): void {
     if (!checkFrame?.contentWindow || event.source !== checkFrame.contentWindow || event.origin !== CHECK_ORIGIN) return;
     const said = event.data?.securityCheck;
     if (said === 'loaded') {
-      if (turnstileState !== 'loading' && turnstileState !== 'failed') return;
+      if (!step({ type: 'loaded' })) return;
       clearTimeout(turnstileLoadTimer);
-      turnstileState = 'loaded';
-      if (tokenWaiter) renderTurnstile();
+      if (check.value === 'waiting') renderTurnstile();
       else scheduleTurnstileRender();
     } else if (said === 'token') {
-      checkToken = typeof event.data?.token === 'string' ? event.data.token : '';
-      settleWaiter(checkToken);
+      const token = event.data?.token;
+      if (typeof token === 'string' && token) step({ type: 'token', token });
     } else if (said === 'expired') {
-      checkToken = '';
+      step({ type: 'expired' });
     } else if (said === 'error') {
       securityCheckUnavailable();
     }
   });
   function loadTurnstile(): void {
-    if (turnstileState !== 'idle' || !slot || document.prerendering) return;
-    turnstileState = 'loading';
+    if (!slot || document.prerendering || !step({ type: 'start' })) return;
     checkFrame = document.createElement('iframe');
     checkFrame.title = 'Security check';
     checkFrame.setAttribute('sandbox', CHECK_SANDBOX);
@@ -345,10 +343,10 @@ function start(form: HTMLFormElement): void {
   form.addEventListener('input', () => {
     // An edit supersedes the draft that Send validated. Keep the check running
     // so the visitor can send the corrected draft when ready.
-    settleWaiter(null);
+    step({ type: 'edit' });
     lastInputAt = Date.now();
     loadTurnstile();
-    if (turnstileState === 'loaded') scheduleTurnstileRender();
+    if (check.value === 'loaded') scheduleTurnstileRender();
   });
 
   // Warm the connection to the intake API with an empty OPTIONS while the visitor types (t20932).
@@ -399,21 +397,18 @@ function start(form: HTMLFormElement): void {
 
     // A failed frame can recover on its own until the visitor sends again.
     // If it still has no token, start a fresh check without reloading the draft.
-    if (turnstileState === 'failed' && !checkToken) turnstileState = 'idle';
+    step({ type: 'retry' });
     loadTurnstile();
-    if (turnstileState === 'loaded') renderTurnstile();
-    let token: string | null = turnstileToken();
-    if (!token && (turnstileState === 'loading' || turnstileState === 'ready')) {
-      submitBtn.disabled = true;
-      submitLabel.textContent = 'Sending…';
-      token = await tokenSoon(8_000);
+    if (!slot) return securityCheckUnavailable();
+    if (check.value === 'loaded') renderTurnstile();
+    submitBtn.disabled = true;
+    submitLabel.textContent = 'Sending…';
+    const token = await submitToken();
+    if (!token) {
       submitBtn.disabled = false;
       submitLabel.textContent = SEND_LABEL;
-      if (token === null) return;
-    }
-    if (!token) {
-      if (turnstileState === 'failed' || !slot) return securityCheckUnavailable();
-      return showError('Please complete the security check above.');
+      if (token !== null && check.value !== 'failed') showError('Please complete the security check above.');
+      return;
     }
 
     const payload = {
@@ -425,8 +420,6 @@ function start(form: HTMLFormElement): void {
       website: trapValue(control('leave_blank')),
     };
 
-    submitBtn.disabled = true;
-    submitLabel.textContent = 'Sending…';
     // The request now has a fixed draft. Keep it readable while sending and
     // restore editing on failure, so a successful send can't discard a correction.
     for (const field of fieldControls) field.readOnly = true;
@@ -487,7 +480,8 @@ function start(form: HTMLFormElement): void {
     } finally {
       // A Turnstile token is single-use, and any request that reached the
       // API may have spent it: a resend with the old one gets a 403.
-      if (!sent) resetTurnstile();
+      if (sent) step({ type: 'sent' });
+      else resetTurnstile();
       for (const field of fieldControls) field.readOnly = false;
       servicePick.disabled = false;
       submitBtn.disabled = false;
