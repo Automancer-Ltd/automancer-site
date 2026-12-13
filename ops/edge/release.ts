@@ -37,3 +37,19 @@ export function safePlan(plan: {
     throw new Error('Refusing a replacement, deletion or orphaned resource or binding.');
   }
 }
+
+// The provider adds these five plain text bindings during reconciliation.
+// An unexpected secret must stop the release even if it has a familiar name.
+const metadata = new Set([
+  'ALCHEMY_CLOUDFLARE_ACCOUNT_ID', 'ALCHEMY_PHASE', 'ALCHEMY_STACK_NAME', 'ALCHEMY_STAGE', 'ALCHEMY_WORKER_NAME',
+]);
+export function requireBindings(bindings: ReadonlyArray<{ name: string; type: string }>, secrets: readonly string[]) {
+  const required = new Map([['EDGE_SOURCE', 'plain_text'], ['ERROR_REPORTS', 'ratelimit']]);
+  for (const name of secrets) required.set(name, 'secret_text');
+  for (const { name, type } of bindings) {
+    if (metadata.has(name) && type === 'plain_text') continue;
+    if (required.get(name) !== type) throw new Error('Unexpected Worker binding. Refusing to overwrite it.');
+    required.delete(name);
+  }
+  if (required.size) throw new Error('Missing Worker bindings: ' + [...required.keys()].join(', '));
+}

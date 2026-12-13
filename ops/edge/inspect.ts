@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Schema } from 'effect';
-import { account, compatibilityDate, configuration, probe, source } from './release.ts';
+import { account, compatibilityDate, configuration, probe, requireBindings, source } from './release.ts';
 
 const settings = Schema.Struct({
   compatibility_date: Schema.String, compatibility_flags: Schema.Array(Schema.String),
@@ -67,13 +67,7 @@ export async function inspect(after: boolean) {
   if (!response.ok || !Schema.is(Schema.Struct({ result: settings }))(data)) throw new Error('Cannot read Worker settings');
   const current = data.result;
   const binding = (name: string) => current.bindings.find(b => b.name === name);
-  for (const name of config.secrets) {
-    if (binding(name)?.type !== 'secret_text') throw new Error('Missing inherited secret ' + name);
-  }
-  const expected = new Set([...config.secrets, 'ERROR_REPORTS', 'EDGE_SOURCE']);
-  if (current.bindings.some(b => !expected.has(b.name)) || binding('EDGE_SOURCE')?.type !== 'plain_text') {
-    throw new Error('Unexpected Worker binding. Refusing to overwrite it.');
-  }
+  requireBindings(current.bindings, config.secrets);
   const limit = binding('ERROR_REPORTS');
   if (limit?.type !== 'ratelimit' || limit.namespace_id !== '24883' ||
       limit.simple?.limit !== 10 || limit.simple.period !== 60) throw new Error('Wrong report rate limit');
