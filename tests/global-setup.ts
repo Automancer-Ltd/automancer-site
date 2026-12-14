@@ -1,14 +1,15 @@
 /**
- * Vitest global setup: produce the production build exactly once.
+ * Vitest global setup: make sure `dist/` is this tree's audit build.
  *
  * Every test in this suite runs against `dist/` — the bytes GitHub Pages
- * will actually serve — never against source templates. Building here means
- * individual test files stay independent and the suite still pays for the
- * build only once.
+ * will actually serve — never against source templates. A `check` (or a
+ * journey, or an earlier `test`) already built it with the same monitoring
+ * settings, so reuse that build instead of paying for it twice; build only
+ * when `auditBuildProblem` says the existing dist/ cannot be trusted.
  */
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { auditBuildEnv, recordAuditBuild } from './support/build-env';
+import { auditBuildEnv, auditBuildProblem, recordAuditBuild } from './support/build-env';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -16,6 +17,12 @@ export default function globalSetup(): void {
   if (process.env.SKIP_BUILD === '1') {
     return;
   }
+  const why = auditBuildProblem(ROOT, process.env);
+  if (!why) {
+    console.log('test: reusing dist/, built with the audit settings');
+    return;
+  }
+  console.log(`test: building first, because ${why}`);
   // The bytes production serves, monitoring included (auditBuildEnv says why).
   const result = spawnSync('pnpm', ['run', 'build'], {
     cwd: ROOT,

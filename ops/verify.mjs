@@ -18,11 +18,9 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { auditBuildEnv, auditBuildMismatch, recordAuditBuild } from '../tests/support/build-env.ts';
+import { auditBuildEnv, auditBuildProblem, recordAuditBuild } from '../tests/support/build-env.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-// Everything the build reads: a file here newer than dist/ means dist/ is not this tree's build.
-const BUILD_INPUTS = ['src', 'public', 'ops', 'astro.config.mjs', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json'];
 const BIN = path.join(ROOT, 'node_modules', '.bin');
 const env = { ...process.env, PATH: `${BIN}${path.delimiter}${process.env.PATH ?? ''}` };
 
@@ -57,39 +55,13 @@ async function step(command, args, extraEnv = {}) {
   if (code !== 0) process.exit(code);
 }
 
-/**
- * Newest modification time under `entry`, in milliseconds (0 when it does not exist).
- * @param {string} entry
- * @returns {number}
- */
-function newest(entry) {
-  let stat;
-  try {
-    stat = fs.statSync(entry);
-  } catch {
-    return 0;
-  }
-  if (!stat.isDirectory()) return stat.mtimeMs;
-  let latest = stat.mtimeMs;
-  for (const name of fs.readdirSync(entry)) latest = Math.max(latest, newest(path.join(entry, name)));
-  return latest;
-}
-
-/** Why dist/ is not this tree's build, or null when it is. */
-function staleDist() {
-  const built = newest(path.join(ROOT, 'dist', 'index.html'));
-  if (built === 0) return 'there is no dist/';
-  const changed = BUILD_INPUTS.find((entry) => newest(path.join(ROOT, entry)) > built);
-  return changed ? `${changed} changed after dist/ was built` : null;
-}
-
 const quick = process.argv.includes('--quick');
 
 await step('pnpm', ['run', 'lint']);
 await step('pnpm', ['run', 'typecheck:ts']);
 
 const skip = process.env.SKIP_BUILD === '1';
-const why = skip ? null : quick ? (staleDist() ?? auditBuildMismatch(ROOT, process.env)) : 'verify always builds';
+const why = skip ? null : quick ? auditBuildProblem(ROOT, process.env) : 'verify always builds';
 if (why) {
   if (quick) console.log(`\nverify: building first, because ${why}`);
   await step('pnpm', ['run', 'build'], auditBuildEnv(process.env));
@@ -97,6 +69,8 @@ if (why) {
 } else if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
   console.error('verify: SKIP_BUILD=1, but there is no dist/ to audit');
   process.exit(1);
+} else if (quick && !skip) {
+  console.log('\nverify: reusing dist/, built with the audit settings');
 }
 
 const types = quick ? null : run('astro', ['check', '--noSync'], { quiet: true });
