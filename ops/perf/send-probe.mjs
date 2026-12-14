@@ -31,11 +31,13 @@ for (let i = 0; i < Number(roundsArg); i++) {
     // Intercept only the document through CDP: Playwright's page.route intercepts every request,
     // and then reports CORS preflights the browser would not otherwise send.
     await cdp.send('Fetch.enable', { patterns: [{ urlPattern: url, resourceType: 'Document', requestStage: 'Request' }] });
-    cdp.on('Fetch.requestPaused', (e) => cdp.send('Fetch.fulfillRequest', {
-      requestId: e.requestId, responseCode: 200,
-      responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
-      body: Buffer.from(fs.readFileSync(html)).toString('base64'),
-    }));
+    cdp.on('Fetch.requestPaused', (e) => {
+      cdp.send('Fetch.fulfillRequest', {
+        requestId: e.requestId, responseCode: 200,
+        responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
+        body: Buffer.from(fs.readFileSync(html)).toString('base64'),
+      }).catch((error) => { console.error(error); });
+    });
   }
   await page.goto(url, { waitUntil: 'load' });
   if (mode === 'form') await page.fill('#contact-form [name="name"]', 'Probe');

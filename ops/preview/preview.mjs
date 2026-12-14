@@ -206,7 +206,7 @@ const headers = (stamp) => ({
  */
 async function loadStamp(root) {
   try {
-    const stamp = JSON.parse(await readFile(join(root, STAMP_FILE), 'utf8'));
+    const stamp = /** @type {Stamp} */ (JSON.parse(await readFile(join(root, STAMP_FILE), 'utf8')));
     return stamp && stamp.target === 'automancer-site-preview' ? stamp : null;
   } catch {
     return null;
@@ -233,7 +233,19 @@ export async function startServer(options) {
       : `preview target: ${rootDir} has no ${STAMP_FILE} marker — serving the placeholder until a release is stamped`,
   );
 
-  const server = createServer(async (req, res) => {
+  const server = createServer((req, res) => {
+    answerPreview(req, res).catch((error) => {
+      log(`preview target: ${req.method} ${req.url}: ${error instanceof Error ? error.message : String(error)}`);
+      if (!res.headersSent) res.writeHead(500, { ...headers(null), 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end();
+    });
+  });
+
+  /**
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   */
+  async function answerPreview(req, res) {
     try {
       // Pin the release for this request. A deploy flips the current symlink;
       // its stamp and the files the Worker reads must come from the same release.
@@ -270,7 +282,7 @@ export async function startServer(options) {
       if (!res.headersSent) res.writeHead(500, { ...headers(null), 'Content-Type': 'text/plain; charset=utf-8' });
       res.end();
     }
-  });
+  }
 
   await /** @type {Promise<void>} */ (new Promise((ok, fail) => {
     server.once('error', fail);

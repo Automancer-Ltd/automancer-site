@@ -153,7 +153,7 @@ function installFetch() {
     const pages = servingFrom.getStore();
     if (pages) {
       const request = new Request(input, init);
-      if (request.url === PAGES || request.url.startsWith(`${PAGES}/`)) return pages(request);
+      if (request.url === PAGES || request.url.startsWith(`${PAGES}/`)) return Promise.resolve(pages(request));
     }
     return networkFetch(input, init);
   };
@@ -196,7 +196,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 export async function serveSite({ dist = 'dist', port = 0, host = '127.0.0.1', delay = 0, onRequest } = {}) {
   const site = siteFromDist(dist);
-  const server = createServer(async (req, res) => {
+  const server = createServer((req, res) => {
+    answerLocal(req, res).catch((error) => {
+      if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end(String(error instanceof Error ? error.stack ?? error.message : error));
+    });
+  });
+
+  /**
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   */
+  async function answerLocal(req, res) {
     try {
       onRequest?.(req);
       /** @type {Buffer[]} */
@@ -215,7 +226,7 @@ export async function serveSite({ dist = 'dist', port = 0, host = '127.0.0.1', d
       res.writeHead(500, { 'Content-Type': 'text/plain' });
       res.end(String((error instanceof Error ? error.stack : undefined) ?? error));
     }
-  });
+  }
   await /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, resolve);
@@ -260,5 +271,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const dist = path.resolve(args.find((a) => !a.startsWith('--')) ?? 'dist');
   const { url, close } = await serveSite({ dist, port: Number(flag('port', 0)), host: flag('host', '127.0.0.1'), delay: Number(flag('delay', 0)) });
   console.log(`automancer.uk from ${dist} at ${url}/`);
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => close().then(() => process.exit(0)));
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { close().then(() => process.exit(0), () => process.exit(1)); });
 }

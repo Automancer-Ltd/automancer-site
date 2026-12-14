@@ -223,7 +223,13 @@ function start(form: HTMLFormElement): void {
     target?.focus({ preventScroll: true });
   });
 
-  byId('copy-enquiry').addEventListener('click', async () => {
+  byId('copy-enquiry').addEventListener('click', () => {
+    copyEnquiry().catch(() => {
+      byId('copy-enquiry-status').textContent = 'The enquiry could not be copied.';
+    });
+  });
+
+  async function copyEnquiry() {
     const status = byId('copy-enquiry-status');
     const draftField = byId('enquiry-draft-field');
     const values = new FormData(form);
@@ -250,7 +256,7 @@ function start(form: HTMLFormElement): void {
       draft.focus();
       draft.select();
     }
-  });
+  }
 
   // A reader may be here for the phone number. Start the check only when
   // someone uses the form, early enough to run while they fill it in.
@@ -361,8 +367,18 @@ function start(form: HTMLFormElement): void {
   form.addEventListener('input', warmSend);
 
   let turnstileFailures = 0;
-  form.addEventListener('submit', async (event) => {
+  form.addEventListener('submit', (event) => {
     event.preventDefault();
+    sendEnquiry().catch(() => {
+      showDeliveryError('Couldn’t reach us just now.');
+      for (const field of fieldControls) field.readOnly = false;
+      servicePick.disabled = false;
+      submitBtn.disabled = false;
+      submitLabel.textContent = SEND_LABEL;
+    });
+  });
+
+  async function sendEnquiry() {
     if (submitBtn.disabled) return;
     clearError();
 
@@ -487,7 +503,7 @@ function start(form: HTMLFormElement): void {
       submitBtn.disabled = false;
       submitLabel.textContent = SEND_LABEL;
     }
-  });
+  }
 
   submitBtn.disabled = false;
   form.hidden = false;

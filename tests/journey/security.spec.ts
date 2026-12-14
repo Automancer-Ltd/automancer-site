@@ -328,7 +328,7 @@ test('a site that opens a page in a window cannot take it over, and no page asks
     expect(handle.closed, `${path}: the opener's handle is closed`).toBe(true);
     await popup.waitForTimeout(500);
     expect(popup.url(), `${path}: the opened page was not sent elsewhere`).toBe(new URL(path, baseURL).href);
-    expect(await popup.evaluate(() => window.opener), `${path}: the page cannot reach its opener`).toBeNull();
+    expect(await popup.evaluate(() => window.opener as Window | null), `${path}: the page cannot reach its opener`).toBeNull();
     await popup.close();
   }
 });
@@ -344,12 +344,15 @@ test('the GitHub Pages copy sends readers to automancer.uk and cannot be framed'
   const PAGES = 'https://automancer-ltd.github.io/automancer-site';
   const production = process.env.JOURNEY_URL === 'https://automancer.uk';
   if (!production) {
-    await context.route('https://automancer-ltd.github.io/**', async (route) => {
+    await context.route('https://automancer-ltd.github.io/**', (route) => {
+      servePagesCopy(route).catch(() => route.abort());
+    });
+    async function servePagesCopy(route: import('@playwright/test').Route) {
       const path = new URL(route.request().url()).pathname;
       if (!path.startsWith('/automancer-site/')) return route.fulfill({ status: 404 });
       const copy = await route.fetch({ url: new URL(path.slice('/automancer-site'.length), baseURL).href });
       return route.fulfill({ status: copy.status(), contentType: copy.headers()['content-type'], body: await copy.body() });
-    });
+    }
     await context.route('https://automancer.uk/**', (route) => route.fulfill({
       contentType: 'text/html',
       headers: { 'content-security-policy': "frame-ancestors 'none'" },

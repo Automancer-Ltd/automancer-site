@@ -112,11 +112,11 @@ export function schemaFields(schema, spec, prefix = '', out = { fields: new Set(
   return out;
 }
 
-/** @param {string | null} raw @param {string} what */
+/** @param {string | null} raw @param {string} what @returns {Json} */
 function json(raw, what) {
   if (raw === null) throw new Error(`${what} is not served`);
   try {
-    return JSON.parse(raw);
+    return /** @type {Json} */ (JSON.parse(raw));
   } catch {
     throw new Error(`${what} is not JSON`);
   }
@@ -126,9 +126,10 @@ function json(raw, what) {
  * The response schema /openapi.json declares for a path's GET 200.
  * @param {Json} spec
  * @param {string} path
+ * @returns {Json}
  */
 function responseSchema(spec, path) {
-  return spec.paths?.[path]?.get?.responses?.['200']?.content?.['application/json']?.schema;
+  return /** @type {Json} */ (spec.paths?.[path]?.get?.responses?.['200']?.content?.['application/json']?.schema);
 }
 
 /** Every <loc> in the sitemap index's sitemaps. @param {SiteReader} site */
