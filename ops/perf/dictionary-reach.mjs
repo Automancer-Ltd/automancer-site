@@ -57,7 +57,7 @@ const summary = {
   views: later.length,
   dcz: later.filter((v) => v.coding === 'dcz').length,
   offered: later.filter((v) => v.offered).length,
-  laterPageBytes: later.reduce((sum, v) => sum + (v.bytes ?? 0), 0),
+  laterPageBytes: later.reduce((sum, v) => sum + /** @type {number} */ (v.bytes ?? 0), 0),
   rounds: results.map((views) => views.map((v) => `${v.path} ${v.coding}/${v.edge} ${v.bytes} B`)),
 };
 console.log(JSON.stringify(summary, null, 2));

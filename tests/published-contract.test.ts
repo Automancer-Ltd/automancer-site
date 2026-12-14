@@ -123,7 +123,7 @@ describe('the published contract (ops/contract/surface.mjs)', () => {
 
   it('lets a page leave the inventory when a redirect is left at its URL', async () => {
     const found = await breaks({
-      patch: { '/api/pages.json': (p) => (p.pages = p.pages.filter((page: Json) => !page.url.endsWith('/work/'))) },
+      patch: { '/api/pages.json': (p) => { p.pages = p.pages.filter((page: Json) => !page.url.endsWith('/work/')); } },
     });
     expect(found).toEqual([]);
   });

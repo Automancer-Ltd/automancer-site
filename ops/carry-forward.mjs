@@ -39,7 +39,7 @@ function readLedger(bytes) {
     }
     seen.add(entry.path);
   }
-  return files;
+  return /** @type {LedgerEntry[]} */ (files);
 }
 
 /** @param {Buffer} bytes */

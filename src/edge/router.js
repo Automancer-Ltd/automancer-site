@@ -604,7 +604,7 @@ function errorReport(request, env) {
     const limit = env?.ERROR_REPORTS;
     const count = limit ? Effect.promise(() => limit.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' }).then(r => r.success))
       : Effect.succeed(true);
-    return yield* reportLifecycle(count, prepareReport(request, env?.SENTRY_KEY).pipe(
+    return /** @type {Response} */ (yield* reportLifecycle(count, prepareReport(request, env?.SENTRY_KEY).pipe(
       Effect.catch(failure => Effect.succeed(reportRefusal(failure))),
     ), bytes => Effect.promise(() => forwardReport(bytes)), () => {
       const res = problem(429, 'Too Many Requests', 'Too many error reports from one visitor. The report was not kept.', ERROR_TUNNEL);
@@ -612,7 +612,7 @@ function errorReport(request, env) {
       // The Sentry SDK stops sending every kind of report for this long.
       res.headers.set('X-Sentry-Rate-Limits', `${RATE_LIMITED_FOR_SECS}::organization`);
       return res;
-    });
+    }));
   });
 }
 
@@ -1786,7 +1786,7 @@ export function route(request, env, ctx) {
     ));
     const source = env?.EDGE_SOURCE;
     if (source && EDGE_SOURCE.test(source)) out.headers.set(EDGE_SOURCE_HEADER, source);
-    return out;
+    return /** @type {Response} */ (out);
   });
 }
 
@@ -1813,8 +1813,8 @@ function respond(request, env, ctx) {
       url.protocol = 'https:';
       return Response.redirect(url.toString(), 301);
     }
-    if (url.pathname === ERROR_TUNNEL) return yield* (yield* Reports)(request, env);
-    if (url.pathname === RELEASE_HOOK) return yield* (yield* Kept).release(request, env);
+    if (url.pathname === ERROR_TUNNEL) return /** @type {Response} */ (yield* (yield* Reports)(request, env));
+    if (url.pathname === RELEASE_HOOK) return /** @type {Response} */ (yield* (yield* Kept).release(request, env));
     const moved = legacyRedirect(url.pathname);
     if (moved) return Response.redirect(atOrigin(moved, url.search).toString(), 301);
     const accept = request.headers.get('Accept') ?? '';

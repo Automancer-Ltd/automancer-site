@@ -26,16 +26,16 @@ export function reportLifecycle(
       counted: { invoke: { src: 'sign', onDone: ({ event }) => event.output instanceof Response
         ? { target: 'refused', context: { response: event.output } }
         : { target: 'signed', context: { bytes: event.output } } } },
-      signed: { invoke: { src: 'forward', input: ({ context }) => context.bytes,
+      signed: { invoke: { src: 'forward', input: ({ context }) => new Uint8Array(context.bytes),
         onDone: ({ event }) => ({ target: 'forwarded', context: { response: event.output } }) } },
       limited: { type: 'final' },
       refused: { type: 'final' },
       forwarded: { type: 'final' },
     },
-    output: ({ context }) => context.response ?? limited(),
+    output: ({ context }) => (context.response as Response | null) ?? limited(),
   });
   return Effect.scoped(Effect.gen(function* () {
-    return yield* Effect.orDie(join(yield* createEffectActor(machine)));
+    return (yield* Effect.orDie(join(yield* createEffectActor(machine)))) as Response;
   }));
 }
 
@@ -96,9 +96,9 @@ export function frameLifecycle(request: Request, document: Effect.Effect<Respons
       refused: { type: 'final' },
       served: { type: 'final' },
     },
-    output: ({ context }) => context.response ?? refuse(),
+    output: ({ context }) => (context.response as Response | null) ?? refuse(),
   });
   return Effect.scoped(Effect.gen(function* () {
-    return yield* Effect.orDie(join(yield* createEffectActor(machine)));
+    return (yield* Effect.orDie(join(yield* createEffectActor(machine)))) as Response;
   }));
 }
