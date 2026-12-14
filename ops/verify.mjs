@@ -4,10 +4,12 @@
 //   node ops/verify.mjs           lint, TypeScript, the production-shaped build, then the dist/
 //                                 audit (Vitest) with Astro's check of .astro files beside it
 //   node ops/verify.mjs --quick   lint, TypeScript and the audit, without astro check; builds only
-//                                 when dist/ is missing or older than a file the build reads, so it
-//                                 never audits a dist/ your change did not make
+//                                 when dist/ is missing, older than a file the build reads, or not
+//                                 the audit build (a plain `pnpm run build` has other monitoring
+//                                 settings), so it never audits a dist/ your change did not make
 //
-// SKIP_BUILD=1 audits the dist/ already there, as the deploy does on the bytes it publishes.
+// SKIP_BUILD=1 audits the dist/ already there, as the deploy does on the bytes it publishes. It
+// never rebuilds: an unsuitable dist/ fails the audit's own checks.
 //
 // astro check only reads: the content types the build has just written to .astro/, and the source.
 // Nothing after the build writes .astro/, so it runs beside the audit with --noSync. Beside the
@@ -16,7 +18,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { auditBuildEnv } from '../tests/support/build-env.ts';
+import { auditBuildEnv, auditBuildMismatch, recordAuditBuild } from '../tests/support/build-env.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 // Everything the build reads: a file here newer than dist/ means dist/ is not this tree's build.
@@ -87,10 +89,11 @@ await step('pnpm', ['run', 'lint']);
 await step('pnpm', ['run', 'typecheck:ts']);
 
 const skip = process.env.SKIP_BUILD === '1';
-const why = skip ? null : quick ? staleDist() : 'verify always builds';
+const why = skip ? null : quick ? (staleDist() ?? auditBuildMismatch(ROOT, process.env)) : 'verify always builds';
 if (why) {
   if (quick) console.log(`\nverify: building first, because ${why}`);
   await step('pnpm', ['run', 'build'], auditBuildEnv(process.env));
+  recordAuditBuild(ROOT, process.env);
 } else if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
   console.error('verify: SKIP_BUILD=1, but there is no dist/ to audit');
   process.exit(1);

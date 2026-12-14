@@ -8,7 +8,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { auditBuildEnv } from './support/build-env';
+import { auditBuildEnv, recordAuditBuild } from './support/build-env';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -28,4 +28,5 @@ export default function globalSetup(): void {
       '`pnpm run build` failed — the test suite audits dist/ and cannot run without a fresh production build.'
     );
   }
+  recordAuditBuild(ROOT, process.env);
 }
