@@ -18,7 +18,7 @@ const live = process.env.JOURNEY_URL;
 // Set by the web server's first line (webServer.wait below) before any worker
 // starts; each worker reads this file again with it in its environment.
 const port = process.env.JOURNEY_PORT;
-const build = process.env.SKIP_BUILD === '1' ? '' : 'pnpm run build && ';
+const build = process.env.SKIP_BUILD === '1' ? '' : 'node ops/journey-build.mjs && ';
 
 export default defineConfig({
   testDir: 'tests/journey',
@@ -40,8 +40,10 @@ export default defineConfig({
     : {
         // The same monitoring-enabled build the Vitest audit reads, so the
         // telemetry test exercises the real SDK and `check` still passes on the
-        // dist/ this leaves behind. That test intercepts envelopes on local and
-        // production runs alike.
+        // dist/ this leaves behind. ops/journey-build.mjs reuses a compatible
+        // `check` or `test` build and records the one it makes itself, so the
+        // next quick check reuses it too. That test intercepts envelopes on
+        // local and production runs alike.
         command: `${build}node ops/edge/local.mjs dist`,
         env: { PUBLIC_AUT_SENTRY_WEB_DSN: TEST_SENTRY_DSN },
         wait: { stdout: /at http:\/\/127\.0\.0\.1:(?<journey_port>\d+)\// },

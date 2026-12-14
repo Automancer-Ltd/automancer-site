@@ -206,7 +206,9 @@ export function runPage(html: string): PageRunResult {
     errors.push(`DOMContentLoaded dispatch: ${error instanceof Error ? error.message : String(error)}`);
   }
 
-  void window.happyDOM.close();
+  window.happyDOM.close().catch((error: unknown) => {
+    errors.push(`happy-dom close: ${error instanceof Error ? error.message : String(error)}`);
+  });
 
   return { touches, errors };
 }

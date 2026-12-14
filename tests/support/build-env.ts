@@ -6,10 +6,17 @@
  * delivery anyway.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 export const TEST_SENTRY_DSN = 'https://public@example.invalid/1';
+
+/**
+ * Everything the build reads. A file here newer than dist/index.html means
+ * dist/ was not built from this tree (the same list ops/verify.mjs has always
+ * checked; tests and the visitor journey use it too now).
+ */
+const BUILD_INPUTS = ['src', 'public', 'ops', 'astro.config.mjs', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json'];
 
 /**
  * What the audited build adds to the environment (Vitest's global setup and
@@ -39,6 +46,32 @@ function auditFingerprint(env: Record<string, string | undefined>): string {
 }
 
 /**
+ * Newest modification time under `entry`, in milliseconds (0 when it does not exist).
+ * @param {string} entry
+ * @returns {number}
+ */
+function newest(entry: string): number {
+  let stat;
+  try {
+    stat = statSync(entry);
+  } catch {
+    return 0;
+  }
+  if (!stat.isDirectory()) return stat.mtimeMs;
+  let latest = stat.mtimeMs;
+  for (const name of readdirSync(entry)) latest = Math.max(latest, newest(join(entry, name)));
+  return latest;
+}
+
+/** Why dist/ is not this tree's build, or null when it is. */
+function staleDist(root: string): string | null {
+  const built = newest(join(root, 'dist', 'index.html'));
+  if (built === 0) return 'there is no dist/';
+  const changed = BUILD_INPUTS.find((entry) => newest(join(root, entry)) > built);
+  return changed ? `${changed} changed after dist/ was built` : null;
+}
+
+/**
  * Records that dist/ was just built with the audit settings. The stamp keeps
  * dist/index.html's build time, so any later build (a plain `pnpm run build`,
  * for one) makes the record stop matching.
@@ -51,10 +84,13 @@ export function recordAuditBuild(root: string, env: Record<string, string | unde
 }
 
 /**
- * Why dist/ is not the audit build for these settings, or null when it is.
- * Assumes dist/index.html exists.
+ * Why dist/ is not this tree's audit build for these settings, or null when it
+ * is. One answer for `check`, `test` and the visitor journey, so they agree on
+ * when a build is safe to reuse.
  */
-export function auditBuildMismatch(root: string, env: Record<string, string | undefined>): string | null {
+export function auditBuildProblem(root: string, env: Record<string, string | undefined>): string | null {
+  const stale = staleDist(root);
+  if (stale) return stale;
   let stamp: { fingerprint?: unknown; distMtimeMs?: unknown };
   try {
     stamp = JSON.parse(readFileSync(auditStampPath(root), 'utf8'));
