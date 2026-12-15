@@ -17,14 +17,23 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      # Set only by this workflow's clear-edge job (t37681): the follow-up run then does nothing
+      # but clear the edge again at that moment (job clear-edge-again). Empty is a full release.
+      clear_edge_at:
+        description: "Leave empty to release. Unix time of the release's first edge clear: only clear the edge again 660 s after it."
+        required: false
+        default: ""
 
 # Only the deploy job can publish to Pages, and only the attest job can
 # write attestations. The build and journey jobs install third-party packages.
 permissions:
   contents: read
 
+# The follow-up clear (clear-edge-again) has its own group, so its wait never holds up the
+# next release (t37681: a release once queued 685 s behind the previous run's wait).
 concurrency:
-  group: "pages"
+  group: ${{ inputs.clear_edge_at && 'pages-clear-edge' || 'pages' }}
   cancel-in-progress: false
 
 env:
@@ -36,6 +45,7 @@ env:
 
 jobs:
   build:
+    if: ${{ !inputs.clear_edge_at }}
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     permissions:
@@ -244,10 +254,12 @@ jobs:
   clear-edge:
     needs: verify
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
+      # To start the follow-up run below; GitHub starts a run for workflow_dispatch from this token.
+      actions: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -259,7 +271,31 @@ jobs:
 
       # GitHub Pages' own cache can answer the release before for minutes after publishing, and a
       # data centre that fetched a page then keeps that copy: clear again once it has turned over.
+      # That wait is about 11 minutes and checks nothing, so it runs in its own run of this
+      # workflow (clear-edge-again), and this release is done once it is verified (t37681).
+      - name: Ask for the edge to be cleared again once GitHub Pages' cache has turned over
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f clear_edge_at="$CLEARED_EDGE_AT"
+
+  # The follow-up run's only job: the second clear above, CLEAR_EDGE_SETTLE_SECS (660) after the
+  # release's first. A newer release's follow-up replaces one still pending, and covers it.
+  clear-edge-again:
+    if: ${{ inputs.clear_edge_at && github.ref == 'refs/heads/main' }}
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Clear them again once GitHub Pages' cache has turned over
+        env:
+          CLEARED_EDGE_AT: ${{ inputs.clear_edge_at }}
         run: ops/ci/clear-edge.sh --again https://automancer.uk
 
   # The visitor journey against production itself, read-only: the enquiry

@@ -497,6 +497,14 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
     fetching pages of the release restored over 4 minutes after the purge (16 of 102 first views;
     1 of 102 a minute later). So each job clears again 11 minutes after its first clear
     (`clear-edge.sh --again`, `CLEAR_EDGE_SETTLE_SECS`), once that cache has turned over.
+    In `deploy.yml` that second clear runs in its own run (t37681, 15 Dec 2026): the release's
+    `clear-edge` job starts `deploy.yml` again by `workflow_dispatch` with `clear_edge_at` (the
+    first clear's Unix time), and that run does only `clear-edge-again`, in its own concurrency
+    group `pages-clear-edge`. The wait checks nothing, so the release run ends once production is
+    verified (about 4 minutes, inside the 600 s deploy rule) and never queues the next release
+    behind it. Its token still names `deploy.yml` on `main`, so the Worker takes it unchanged.
+    GitHub Pages' cache cannot be bypassed instead: its key ignores the query and a request's
+    `no-cache` (probed 15 Dec 2026). `restore.yml` still clears twice in one job.
   - **Keys:** none in GitHub. The Worker secret `EDGE_PURGE_TOKEN` is an account-owned Cloudflare
     API token, `automancer-site-edge release purge (t33984)` (id `521e8934958ddba5ba33300aa964aa34`),
     with Cache Purge on the `automancer.uk` zone and nothing else. It was created and set on the
@@ -512,7 +520,8 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
     account) and fails the job on anything else. A replayed token only purges again: it changes no
     bytes anyone is served.
   - **Verify:** the `clear-edge` job's log prints `Every data centre dropped the pages it kept`,
-    then the same line with `(again)`. Between releases, `check_release_hook` in
+    and the follow-up run's `clear-edge-again` job, about 11 minutes later, the same line with
+    `(again)` (`restore.yml`: both lines in one job). Between releases, `check_release_hook` in
     `ops/verify-production.sh` (every deploy and every 30 minutes, t34473) posts to the hook with
     no token and with a forged one and needs the Worker's 401 problem+json with
     `WWW-Authenticate: Bearer` for both. It fails if the hook has gone from the live Worker (a
