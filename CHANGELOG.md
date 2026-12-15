@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.15.2 — 15 December 2026
+
+Visitors can see site updates before the later cache refresh finishes.
+
+
 ## v2026.12.13.2 — 13 December 2026
 
 The website now limits which browser features its pages and security check can use.
