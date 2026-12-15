@@ -4,6 +4,9 @@
 
 Visitors can see site updates before the later cache refresh finishes.
 
+- If copying your enquiry from the contact form fails, the page now tells you it could not be copied.
+
+
 
 ## v2026.12.13.2 — 13 December 2026
 
