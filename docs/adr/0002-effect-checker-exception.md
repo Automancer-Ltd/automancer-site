@@ -46,7 +46,7 @@ Pin under test: `@effect/tsgo@0.78.0` (published 13 Dec 2026). Repository pins: 
    0.83 to 0.86 s; `effect-tsgo tsrs --noEmit` without the plugin 1.18 s; with the plugin 1.07 to
    3.44 s; `effect-tsgo tsc --noEmit` with the plugin 3.69 to 4.15 s. The ordinary quick check
    (`checkq -- pnpm run check`, warm, clean tree) took 19.4 s before this decision.
-9. **Pre-existing:** `pnpm peers check` warns about `unenv` on the base tree as well. It is not
+9. **Pre-existing:** the pnpm peer-dependency warning about `unenv` also appears on the base tree. It is not
    caused by this trial.
 
 ## Against the adoption rules
