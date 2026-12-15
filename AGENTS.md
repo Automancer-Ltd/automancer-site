@@ -290,3 +290,4 @@ The Blueprint (Subscriptions / Tech Stack) asks TypeScript work to look for Effe
 - Effect (TS): does not fit. The site is static Astro output with no server or runtime logic.
 - XState: does not fit. No page holds multi-step state.
 - TanStack: does not fit. Pages are static HTML with no client data fetching, tables or client routing.
+- Effect's official checker (`@effect/tsgo`): excepted for now, 15 Dec 2026, because the repository's pinned tsrs and oxlint are not supported by it and it reports a false error on clean code (`docs/adr/0002-effect-checker-exception.md`, t37579).
