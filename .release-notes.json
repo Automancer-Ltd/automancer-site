@@ -9,6 +9,34 @@
   "glossary": [],
   "reviewedOmissions": [
     {
+      "pattern": "^deploy: run the second edge clear as its own follow-up run \\(t37681\\)$",
+      "reason": "CI workflow and deploy script change only; the served site is unchanged. ccd06737175a, t37681, 2026-12-15."
+    },
+    {
+      "pattern": "^Record the Effect checker exception: @effect/tsgo not adopted \\(t37579\\)$",
+      "reason": "AGENTS.md and an ADR recording the Effect checker exception; documentation only. c6a3f851752d, t37579, 2026-12-15."
+    },
+    {
+      "pattern": "^Reuse a compatible audit build in check, test and journey \\(t37109\\)$",
+      "reason": "Ops scripts, Playwright config and tests only; no page a visitor sees changes. d6fedc5be5cd, t37109, 2026-12-15."
+    },
+    {
+      "pattern": "^Rebuild an incompatible dist/ once in the quick check \\(t36716\\)$",
+      "reason": "Ops verify script and test support only; the deployed bundle is unchanged. 8c9695a2d74a, t36716, 2026-12-15."
+    },
+    {
+      "pattern": "^Report to Sentry Local in development with pnpm run dev:sentry \\(t36416\\)$",
+      "reason": "Development-only Sentry Local wiring; production pages and error reporting are unchanged. 028e04e58f05, t36416, 2026-12-15."
+    },
+    {
+      "pattern": "^Record 12 edge-Worker and deploy commits in v2026\\.12\\.13\\.1 as reviewed omissions \\(t36205\\)$",
+      "reason": ".release-notes.json bookkeeping only. 3fb412a03f89, t36205, 2026-12-15."
+    },
+    {
+      "pattern": "^Keep the verifier's Permissions-Policy readable without a shell \\(t36200\\)$",
+      "reason": "Docs, ops verify script and tests; the Permissions-Policy header visitors receive is unchanged. 67957d6aa2bd, t36200, 2026-12-15."
+    },
+    {
       "pattern": "^Harden site builds with pnpm 12\\.25\\.1 \\(t30280\\)$",
       "reason": "Build tool upgrade (pnpm and its lockfile) and a deployment note. The pages a visitor sees are unchanged. 0feadf01be1b, t30885, 2026-12-01."
     },
