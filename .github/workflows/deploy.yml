@@ -254,13 +254,16 @@ jobs:
   clear-edge:
     needs: verify
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
       # To start the follow-up run below; GitHub starts a run for workflow_dispatch from this token.
       actions: write
     steps:
+      # A boat.dev runner can start before its disk has swapped in; a no-op elsewhere.
+      - name: Wait for the runner's disk
+        uses: Automancer-Ltd/estate-checks/disk-ready@b2ef5f9101d5f2bc1ee1065044595fd1f9f5b01d # v1.12.2
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -288,6 +291,9 @@ jobs:
       contents: read
       id-token: write
     steps:
+      # A boat.dev runner can start before its disk has swapped in; a no-op elsewhere.
+      - name: Wait for the runner's disk
+        uses: Automancer-Ltd/estate-checks/disk-ready@b2ef5f9101d5f2bc1ee1065044595fd1f9f5b01d # v1.12.2
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
