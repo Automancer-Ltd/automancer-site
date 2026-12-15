@@ -4,7 +4,8 @@
 
 Visitors can see site updates before the later cache refresh finishes.
 
-- If copying your enquiry from the contact form fails, the page now tells you it could not be copied.
+- The last two shared code-quality rules are now enabled, and as part of that the contact form now tells you when copying your enquiry fails.
+
 
 
 
