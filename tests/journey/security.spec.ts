@@ -367,7 +367,7 @@ test('the GitHub Pages copy sends readers to automancer.uk and cannot be framed'
   await page.goto(`${PAGES}/services/?service=workflow-sprint#offers`);
   await page.waitForURL('https://automancer.uk/**');
   expect(page.url()).toBe('https://automancer.uk/services/?service=workflow-sprint#offers');
-  await expect(page).toHaveTitle(/^Services .*\| Automancer$/);
+  await expect(page).toHaveTitle(/^(Services|AI consultant for UK small businesses).*\| Automancer$/); // production serves the release before this one until its edge copy is replaced
 
   await page.goto('https://framer.example/');
   const frame = page.frames().find((f) => f !== page.mainFrame())!;
