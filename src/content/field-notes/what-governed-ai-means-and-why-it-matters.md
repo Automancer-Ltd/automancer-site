@@ -1,5 +1,5 @@
 ---
-title: "What \"governed AI\" means and why it should matter to your business"
+title: "What governed AI means and why it matters to your business"
 description: "Governed AI means scoped, staged, checked against real data, and monitored after launch. Here are the three questions to ask any vendor."
 date: 2026-09-14
 sector: "General"

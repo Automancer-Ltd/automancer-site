@@ -1,5 +1,5 @@
 ---
-title: "How AI agents actually make decisions (and where human sign-off matters)"
+title: "How AI agents make decisions and where humans sign off"
 description: "AI agents read, decide, draft and act. At Automancer a human signs off before money moves or anything client-facing goes out."
 date: 2026-09-07
 sector: "General"
