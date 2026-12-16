@@ -1,7 +1,8 @@
 ---
 title: A £300–400 consultant job, done for £10–80 in minutes
 description: For a diversity & inclusion consultancy, we turned a manual document-review service into a live self-service AI product. Same review standard, £10–80 per document, in production since June 2026.
-seoDescription: "For a diversity and inclusion consultancy, manual document review became a live self-service AI product in production: £300–400 became £10–80 per document."
+seoTitle: "Case study: a consultancy's document review became a live AI product"
+seoDescription: "Case study: for a diversity and inclusion consultancy, manual document review became a live self-service AI product in production: £300–400 became £10–80 per document."
 summary: We turned a manual bias-review service into a live self-service AI product. Same review standard at £10–80 per document, live in production since June 2026.
 statline: "£300–400 → £10–80 per document · hours → minutes"
 date: 2026-06-12
@@ -40,6 +41,10 @@ The app handles team credit pools, buyer approvals, card payments with automatic
 A review that took **hours of consultant time at [£100–200 an hour](/work/debiaser-ai-product/#source-debiaser-hourly-rate-range) — roughly [£300–400 per engagement](/work/debiaser-ai-product/#source-debiaser-per-engagement-cost)** — now costs the customer **[£10–80](/work/debiaser-ai-product/#source-debiaser-per-engagement-cost) and finishes in minutes.**
 
 Previously, the consultancy could only review a few documents a day for large clients. Now any client can check as many documents as they need, at any hour, using the same review standards.
+
+## Looking for an AI consultant for your own business?
+
+This is one example of our work, built for a consultancy. If you run a small business and want to know where AI would pay for itself, our [services and prices](/services/) start with an Audit that gives you a costed plan before you commit to anything.
 
 ## Clear pricing and built-in privacy
 
