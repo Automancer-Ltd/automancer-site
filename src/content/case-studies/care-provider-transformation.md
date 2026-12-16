@@ -1,6 +1,8 @@
 ---
 title: Automating a ~600-person care provider, one governed workstream at a time
+seoTitle: "Automating a ~600-person care provider in governed stages"
 description: We are replacing spreadsheets and disconnected tools across a multi-branch supported-living provider with ~18 staged projects. The core system imported 294 carer records and 588 supervision schedules from messy CSVs.
+seoDescription: "We are replacing spreadsheets and disconnected tools across a multi-branch care provider in ~18 projects. The core system imported 294 carers and 588 schedules."
 summary: Replacing spreadsheets and disconnected tools across a multi-branch, CQC-regulated care provider in ~18 staged projects. The core platform imported 294 carers and 293 service users as clean records and scheduled 588 supervisions automatically.
 date: 2026-06-20
 sector: Social care / supported living

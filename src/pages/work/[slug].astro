@@ -13,7 +13,7 @@ import { contactHref } from '../../data/enquiry';
 import { caseStudyCard, cardAlt, cardPath } from '../../data/share-cards';
 import { caseStudyNode } from '../../data/jsonld';
 import { SOURCES_ANCHOR, SOURCES_INTRO, evidenceAnchor, evidenceRows } from '../../data/claims';
-import { getNotes } from '../../data/site-content';
+import { getNotes, seoDescription, seoTitle } from '../../data/site-content';
 import { NOTES_SHOWN, notesCitingStudy } from '../../data/note-links';
 
 const auditFrom = formatGBP(serviceById('automation-opportunity-audit').priceFrom);
@@ -34,6 +34,8 @@ export async function getStaticPaths() {
 const { entry, next } = Astro.props;
 const { Content, headings } = await render(entry);
 const d = entry.data;
+const metaTitle = seoTitle(d);
+const metaDescription = seoDescription(d);
 const STAT_WORD_MAX = 24;
 // Break a figure at spaces so a price range always stays together. The
 // longest run also sets how much to scale the figure in a narrow cell.
@@ -59,12 +61,12 @@ const fromThisWork = notesCitingStudy(entry.id, (await getNotes()).map((n) => ({
 ---
 
 <BaseLayout
-  title={d.title}
-  description={d.description}
+  title={metaTitle}
+  description={metaDescription}
   image={cardPath('work', entry.id)}
   imageAlt={cardAlt(caseStudyCard(entry))}
   markdown={`/work/${entry.id}.md`}
-  schema={[caseStudyNode({ path: Astro.url.pathname, title: d.title, description: d.description, date: d.date, sector: d.sector, image: cardPath('work', entry.id) })]}
+  schema={[caseStudyNode({ path: Astro.url.pathname, title: metaTitle, description: metaDescription, date: d.date, sector: d.sector, image: cardPath('work', entry.id) })]}
 >
   <article>
     <header class="page-hero page-hero--compact case-opening hatch">

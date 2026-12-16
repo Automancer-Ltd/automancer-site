@@ -22,6 +22,9 @@ const figure = z.object({
 const sharedFrontmatter = {
   title: z.string(),
   description: z.string(),
+  // Search-result title/description when they must differ from the on-page title/standfirst.
+  seoTitle: z.string().optional(),
+  seoDescription: z.string().optional(),
   date: z.coerce.date(),
   sector: z.string(),
   tags: z.array(z.string()).default([]),

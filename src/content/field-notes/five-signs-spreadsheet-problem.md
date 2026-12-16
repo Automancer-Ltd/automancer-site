@@ -1,5 +1,6 @@
 ---
 title: "Five signs your business has a spreadsheet problem, not a software problem"
+seoTitle: "Five signs of a spreadsheet problem, not a software problem"
 description: "Five signs a UK small business has outgrown its spreadsheets: disagreeing numbers, a single point of failure, weekly re-keying and a 'do not touch' tab."
 date: 2026-07-13
 sector: "General"

@@ -1,6 +1,7 @@
 ---
 title: "Can your supplier prove a restore? Five questions to ask"
 description: "Every software supplier says they back up. Here is the evidence to ask for: backup age, an isolated restore, integrity checks, a measured time, and what cannot be rolled back."
+seoDescription: "Every software supplier says they back up. Ask for evidence: backup age, an isolated restore, integrity checks, a measured time, and what cannot be rolled back."
 date: 2026-11-01
 sector: "General"
 category: "Buying software"

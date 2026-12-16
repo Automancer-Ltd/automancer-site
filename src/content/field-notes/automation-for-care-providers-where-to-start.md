@@ -1,6 +1,7 @@
 ---
 title: "Automation for care providers: where to start"
 description: "A plain-English order of operations for automating a UK supported-living or domiciliary care business, based on real delivered work: canonical records first, then scheduling, then QA."
+seoDescription: "A plain-English order of operations for UK supported-living or domiciliary care automation, based on delivered work: records, scheduling, QA."
 date: 2026-07-04
 sector: "Social care / supported living"
 category: "Social care"

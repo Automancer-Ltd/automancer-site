@@ -13,7 +13,7 @@ import { getCollection, render } from 'astro:content';
 import { formatGBP, serviceById } from '../../data/business';
 import { contactHref } from '../../data/enquiry';
 import { cardAlt, cardPath, fieldNoteCard } from '../../data/share-cards';
-import { getNotes, getStudies } from '../../data/site-content';
+import { getNotes, getStudies, seoDescription, seoTitle } from '../../data/site-content';
 import { studiesCitedBy } from '../../data/note-links';
 import { relatedNotes } from '../../data/related-notes';
 import { noteTopic, topicHref } from '../../data/note-topics';
@@ -32,6 +32,8 @@ export async function getStaticPaths() {
 const { entry } = Astro.props;
 const { Content, headings } = await render(entry);
 const d = entry.data;
+const metaTitle = seoTitle(d);
+const metaDescription = seoDescription(d);
 const card = cardPath('field-notes', entry.id);
 // The subject label leads to every note on that subject (none for "General").
 const topic = noteTopic(d);
@@ -45,13 +47,13 @@ const asRelatable = (n: typeof entry) => ({ id: n.id, topic: noteTopic(n.data), 
 const published = (await getNotes()).map(asRelatable);
 const next = relatedNotes(asRelatable(entry), published).map((r) => r.note);
 // The case studies it links to, named in its BlogPosting (src/data/note-links.ts, t29908).
-const cites = studiesCitedBy(entry.body ?? '', await getStudies()).map((s) => ({ path: `/work/${s.id}/`, title: s.data.title }));
+const cites = studiesCitedBy(entry.body ?? '', await getStudies()).map((s) => ({ path: `/work/${s.id}/`, title: seoTitle(s.data) }));
 ---
 
-<BaseLayout title={d.title} description={d.description} ogType="article" image={card} imageAlt={cardAlt(fieldNoteCard(entry))} markdown={`/field-notes/${entry.id}.md`} reviewedBy={d.author}>
+<BaseLayout title={metaTitle} description={metaDescription} ogType="article" image={card} imageAlt={cardAlt(fieldNoteCard(entry))} markdown={`/field-notes/${entry.id}.md`} reviewedBy={d.author}>
   <Fragment slot="head">
     <JsonLd
-      nodes={[articleNode({ path: Astro.url.pathname, title: d.title, description: d.description, date: d.date, author: d.author, body: entry.body, image: card, cites })]}
+      nodes={[articleNode({ path: Astro.url.pathname, title: metaTitle, description: metaDescription, date: d.date, author: d.author, body: entry.body, image: card, cites })]}
     />
   </Fragment>
 

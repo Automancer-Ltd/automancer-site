@@ -1,7 +1,7 @@
 // Every non-draft field note, with full body text (raw Markdown).
 // Same collection filter/order as the /field-notes pages.
 import type { APIRoute } from 'astro';
-import { getNotes, getStudies, abs, claimEvidenceUrls, noteClaims } from '../../data/site-content';
+import { getNotes, getStudies, abs, claimEvidenceUrls, noteClaims, seoDescription, seoTitle } from '../../data/site-content';
 import { studiesCitedBy } from '../../data/note-links';
 import { build } from '../../data/build';
 import { noteTopic, noteTopics } from '../../data/note-topics';
@@ -18,8 +18,8 @@ export const GET: APIRoute = async () => {
     topics: noteTopics(notes).map(({ label, slug, count, url, noteSlugs }) => ({ label, slug, count, url, noteSlugs })),
     fieldNotes: notes.map((e) => ({
       slug: e.id,
-      title: e.data.title,
-      description: e.data.description,
+      title: seoTitle(e.data),
+      description: seoDescription(e.data),
       url: abs(`/field-notes/${e.id}`),
       markdownUrl: abs(`/field-notes/${e.id}.md`),
       datePublished: e.data.date.toISOString(),

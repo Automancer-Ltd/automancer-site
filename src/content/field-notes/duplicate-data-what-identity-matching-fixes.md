@@ -1,6 +1,7 @@
 ---
 title: "Duplicate data, orphan records: what identity matching actually fixes"
 description: "Identity matching uses comparison rules and a human review queue to merge duplicate records safely. On a live care migration it matched 274 of 418 candidates automatically."
+seoDescription: "Identity matching uses rules and a human review queue to merge duplicate records safely. A live care migration matched 274 of 418 candidates automatically."
 date: 2026-09-21
 sector: "General"
 category: "Data migration"
