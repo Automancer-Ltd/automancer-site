@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.16.2 — 16 December 2026
+
+Automancer’s case studies and field notes now have shorter titles and descriptions in search results, while their page wording stays the same.
+
+
 ## v2026.12.15.2 — 15 December 2026
 
 Visitors can see site updates before the later cache refresh finishes.
