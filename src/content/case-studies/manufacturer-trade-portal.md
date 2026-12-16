@@ -1,6 +1,7 @@
 ---
 title: Order-to-dispatch for a UK plastics manufacturer
-description: "We replaced phone-and-memory order taking with a trade portal covering pricing, catalogue, orders, production, and dispatch in one flow. Phase 1 signed off."
+description: We replaced phone-and-memory order taking with a trade portal covering customer pricing, catalogue, orders, production, and dispatch in one flow. Phase 1 signed off.
+seoDescription: "We replaced phone-and-memory order taking with a trade portal covering pricing, catalogue, orders, production, and dispatch in one flow. Phase 1 signed off."
 summary: We replaced phone-and-memory order taking with a trade portal covering account pricing, catalogue, orders, production, and dispatch in one workflow. Phase 1 signed off.
 statline: "74 customers · 888 products · 1,263 price rules seeded day one"
 date: 2026-04-15

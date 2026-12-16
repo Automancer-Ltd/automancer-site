@@ -17,6 +17,10 @@ export { abs };
 export type CaseStudy = CollectionEntry<'case-studies'>;
 export type FieldNote = CollectionEntry<'field-notes'>;
 
+/** The title and description a page publishes to search results and machine indexes. */
+export const seoTitle = (data: { title: string; seoTitle?: string }) => data.seoTitle ?? data.title;
+export const seoDescription = (data: { description: string; seoDescription?: string }) => data.seoDescription ?? data.description;
+
 /** Non-draft case studies, index order (matches /work). */
 export async function getStudies(): Promise<CaseStudy[]> {
   const all = await getCollection('case-studies');
@@ -67,11 +71,11 @@ export function studyMarkdown(entry: CaseStudy, next?: CaseStudy): string {
   const nextLine = next ? `Next case study: [${next.data.headline ?? next.data.title}](${abs(`/work/${next.id}/`)})\n\n` : '';
   return (
     frontMatter({
-      // The page <title> is documentTitle(d.title) — the twin's
+      // The page <title> is documentTitle(seoTitle(d)) — the twin's
       // front-matter title must be that same whole title, not the display
       // headline, or the twin and its page disagree.
-      title: d.title,
-      description: d.description,
+      title: seoTitle(d),
+      description: seoDescription(d),
       url,
       canonical: url,
       type: 'CaseStudy',
@@ -161,7 +165,8 @@ export async function claimEvidenceUrls(): Promise<Map<ClaimId, string>> {
  * its evidence, so an agent quoting a note can cite the same line a reader can open.
  */
 export function noteClaims(entry: FieldNote, urls: ReadonlyMap<ClaimId, string>): { id: ClaimId; evidenceUrl: string }[] {
-  const text = [entry.data.title, entry.data.description, entry.body ?? ''].join('\n');
+  const d = entry.data;
+  const text = [seoTitle(d), seoDescription(d), d.title, d.description, entry.body ?? ''].join('\n');
   return publishedClaims
     .map((claim) => ({ id: claim.id, at: text.search(CLAIM_MENTIONS[claim.id]) }))
     .filter((found) => found.at >= 0)
@@ -191,8 +196,8 @@ ${auditLink()}
 `;
   return (
     frontMatter({
-      title: d.title,
-      description: d.description,
+      title: seoTitle(d),
+      description: seoDescription(d),
       url,
       canonical: url,
       type: 'BlogPosting',

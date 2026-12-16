@@ -4,7 +4,7 @@
  */
 import { business } from './business';
 import { NOTE_WRITER, noteByline } from './byline';
-import { getStudies, getNotes } from './site-content';
+import { getStudies, getNotes, seoDescription, seoTitle } from './site-content';
 import { abs, pagePath } from './urls';
 
 export interface FeedItem {
@@ -45,8 +45,8 @@ export async function studyFeedItems(): Promise<FeedItem[]> {
     return {
       slug: e.id,
       path: pagePath(`/work/${e.id}`),
-      title: e.data.title,
-      description: e.data.description,
+      title: seoTitle(e.data),
+      description: seoDescription(e.data),
       date: e.data.date,
       body: parts.join('\n').trim() + '\n',
       html: absolutise(lead + (e.rendered?.html ?? '')),
@@ -63,8 +63,8 @@ export async function noteFeedItems(): Promise<FeedItem[]> {
     return {
       slug: e.id,
       path: pagePath(`/field-notes/${e.id}`),
-      title: e.data.title,
-      description: e.data.description,
+      title: seoTitle(e.data),
+      description: seoDescription(e.data),
       date: e.data.date,
       body: `${(e.body ?? '').trim()}\n\n${byline}\n`,
       html: `${absolutise(e.rendered?.html ?? '')}<p>${esc(byline)}</p>`,

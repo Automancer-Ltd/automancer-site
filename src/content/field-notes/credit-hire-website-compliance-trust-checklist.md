@@ -1,6 +1,7 @@
 ---
 title: "Credit hire firms: the website compliance and trust checklist"
-description: "What a UK credit hire website needs: footer registration details, trust signals that win the enquiry, and the SEO basics templates skip."
+description: "What a UK credit hire website needs: the registration details that belong in the footer, the trust signals that win the enquiry, and the SEO basics templates skip."
+seoDescription: "What a UK credit hire website needs: footer registration details, trust signals that win the enquiry, and the SEO basics templates skip."
 date: 2026-08-10
 sector: "Small business / web"
 category: "Websites"

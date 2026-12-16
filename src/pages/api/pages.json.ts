@@ -4,7 +4,7 @@
 // and keeps the date production already publishes for words that have not
 // changed. A page production has never dated keeps the date given here.
 import type { APIRoute } from 'astro';
-import { staticPages, getStudies, getNotes, markdownTwinPath } from '../../data/site-content';
+import { staticPages, getStudies, getNotes, markdownTwinPath, seoDescription, seoTitle } from '../../data/site-content';
 import { abs } from '../../data/urls';
 import { build } from '../../data/build';
 
@@ -32,16 +32,16 @@ export const GET: APIRoute = async () => {
     })),
     ...studies.map((e) => ({
       url: abs(`/work/${e.id}`),
-      title: e.data.title,
-      description: e.data.description,
+      title: seoTitle(e.data),
+      description: seoDescription(e.data),
       markdownUrl: abs(`/work/${e.id}.md`),
       type: 'CaseStudy',
       lastModified: e.data.date.toISOString(),
     })),
     ...notes.map((e) => ({
       url: abs(`/field-notes/${e.id}`),
-      title: e.data.title,
-      description: e.data.description,
+      title: seoTitle(e.data),
+      description: seoDescription(e.data),
       markdownUrl: abs(`/field-notes/${e.id}.md`),
       type: 'BlogPosting',
       lastModified: e.data.date.toISOString(),

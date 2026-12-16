@@ -1,6 +1,7 @@
 ---
 title: A £300–400 consultant job, done for £10–80 in minutes
-description: "For a diversity and inclusion consultancy, manual document review became a live self-service AI product in production: £300–400 became £10–80 per document."
+description: For a diversity & inclusion consultancy, we turned a manual document-review service into a live self-service AI product. Same review standard, £10–80 per document, in production since June 2026.
+seoDescription: "For a diversity and inclusion consultancy, manual document review became a live self-service AI product in production: £300–400 became £10–80 per document."
 summary: We turned a manual bias-review service into a live self-service AI product. Same review standard at £10–80 per document, live in production since June 2026.
 statline: "£300–400 → £10–80 per document · hours → minutes"
 date: 2026-06-12
