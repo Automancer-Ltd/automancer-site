@@ -25,3 +25,12 @@ Search Console, UK only, excluding brand queries (anything containing "automance
 ## Decisions
 - Week 8 (about 10 Feb 2027, counted from the production release date): iterate if non-brand UK impressions on `/services/` are up and position is better than 8 but clicks are flat (rewrite snippet); stop and revert titles if clicks or positions fall.
 - Week 12 (about 10 Mar 2027): success means at least one qualified enquiry that is plausibly search-sourced, or non-brand UK clicks on `/services/` rising across three consecutive weeks. Impressions alone never count. Otherwise stop, record why, and do not buy tools.
+
+## Launch, measurement gaps and ownership
+- Live: 16 Dec 2026 about 19:05 UTC (deploy run 49879518920, merge of PR #416; PR #415 shipped the copy). Week 8 = 10 Feb 2027, week 12 = 10 Mar 2027.
+- Verified live: `/services/` title and description, a link from the case study to `/services/`, canonical unchanged, `/contact/` 200.
+- Gaps: no analytics by design, so visits are unknown; Search Console withholds rare queries (about 40% of impressions have no query row); a search-sourced enquiry is known only if the sender says so; the contact form's submissions are read by Waseem, not by the lane.
+- Owner: the Tracker tasks named on t39277 (weekly review, week-8 decision, week-12 decision). Each weekly run files the next one (time blocker, following Monday 07:00 UTC) until week 12.
+
+## How to run a weekly review (read-only, Executor `google-search-console`, property `sc-domain:automancer.uk`)
+`webmasters.searchanalyticsQuery` with `country EQUALS gbr` (operator values are upper case), dimensions `["QUERY","PAGE"]`, last 7 days ending 3 days ago (data lag), then `["PAGE"]`. Drop rows whose query contains automancer, automancy or autoconverse. Report per page: non-brand UK impressions, clicks, CTR, average position, against the baseline above and the previous week. Then ask Waseem's enquiry record (Tracker: search the last 7 days for website enquiries) for the count of enquiries and how many were qualified. Post the result as a comment on the weekly task. Never claim success on impressions alone.
