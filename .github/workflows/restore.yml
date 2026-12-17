@@ -99,7 +99,7 @@ jobs:
     steps:
       # A boat.dev runner can start before its disk has swapped in; a no-op elsewhere.
       - name: Wait for the runner's disk
-        uses: Automancer-Ltd/estate-checks/disk-ready@v1
+        uses: Automancer-Ltd/estate-checks/disk-ready@7a96f6b0a8af0bd221d2269e0983176977440536 # v1.14.0
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

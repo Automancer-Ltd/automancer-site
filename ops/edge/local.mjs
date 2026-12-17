@@ -198,8 +198,9 @@ export async function serveSite({ dist = 'dist', port = 0, host = '127.0.0.1', d
   const site = siteFromDist(dist);
   const server = createServer((req, res) => {
     answerLocal(req, res).catch((error) => {
+      console.error(error);
       if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' });
-      res.end(String(error instanceof Error ? error.stack ?? error.message : error));
+      res.end();
     });
   });
 
@@ -223,8 +224,10 @@ export async function serveSite({ dist = 'dist', port = 0, host = '127.0.0.1', d
       res.writeHead(response.status, localHeaders(response, `http://${req.headers.host}`));
       res.end(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
+      // The stack goes to this process's own log, never into the answer (CodeQL js/stack-trace-exposure).
+      console.error(error);
       res.writeHead(500, { 'Content-Type': 'text/plain' });
-      res.end(String((error instanceof Error ? error.stack : undefined) ?? error));
+      res.end('Internal error: the local edge failed; see the server log.\n');
     }
   }
   await /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
