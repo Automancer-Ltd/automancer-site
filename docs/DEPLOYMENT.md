@@ -922,7 +922,8 @@ The first analysis of `main` (`2594083`) read 176 rules and raised 29 alerts. No
 visitor's browser or the edge Worker runs: 21 were in `tests/` (regexes and tag filters over our
 own built pages), 7 in developer tooling under `ops/` (the 127.0.0.1 stand-in, perf probes, the
 build comparison and preview servers), and 1 was the deliberate `estate-checks@v1` tag in `ci.yml`
-(see the estate-checks README: a job that holds no secret may follow `v1`). Each was dismissed with
+(every job follows estate-checks by `v1`: t39853 (Waseem, 17 Dec 2026): estate-checks follows v1
+everywhere). Each was dismissed with
 its reason, so the open list was empty after it. A new alert is therefore new.
 
 - **A new alert on a pull request:** fix it when it is in `src/`, `ops/edge/worker.js` or a workflow.

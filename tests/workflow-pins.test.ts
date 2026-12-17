@@ -5,16 +5,21 @@
 // run then executes the new code with the job's token. In deploy.yml that token
 // publishes the site (`pages: write`), proves the release to the edge Worker
 // (`id-token: write`) or starts other workflows (`actions: write`, which could run
-// restore.yml and put an older release live). An estate-wide rollout on 17 Dec 2026
-// (#418) moved three such jobs onto `estate-checks/disk-ready@v1`, because its
-// check counts only `secrets.*` and `environment:` as holding a secret. Read-only
-// jobs may follow `v1` (estate-checks README, t26558); this file holds the rest.
+// restore.yml and put an older release live). The one exception is Automancer's
+// own estate-checks and its tier and disk-ready sub-actions, which every job
+// follows by `@v1`, privileged ones included (t39853 (Waseem, 17 Dec 2026):
+// estate-checks follows v1 everywhere, with no per-repository exceptions).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
 const WORKFLOWS = join(import.meta.dirname, '..', '.github', 'workflows');
 const PINNED = /@[0-9a-f]{40}(?:\s|$)/;
+const ESTATE_V1 = new Set([
+  'Automancer-Ltd/estate-checks@v1',
+  'Automancer-Ltd/estate-checks/tier@v1',
+  'Automancer-Ltd/estate-checks/disk-ready@v1',
+]);
 
 interface Job {
   workflow: string;
@@ -82,12 +87,12 @@ it('reads every job that publishes, proves a release or starts a workflow as pri
   ]));
 });
 
-it('runs only commit-pinned actions in a job that holds more than a read token', () => {
+it('runs only commit-pinned actions, or estate-checks at v1, in a job that holds more than a read token', () => {
   const unpinned = all.flatMap((job) => {
     if (!job.why) return [];
     return job.lines
       .map((line) => /^\s*(?:-\s+)?uses:\s*(\S+)/.exec(line)?.[1] ?? null)
-      .filter((uses): uses is string => uses !== null && !uses.startsWith('./'))
+      .filter((uses): uses is string => uses !== null && !uses.startsWith('./') && !ESTATE_V1.has(uses))
       .filter((uses) => !(uses.startsWith('docker://') ? /@sha256:[0-9a-f]{64}$/.test(uses) : PINNED.test(`${uses} `)))
       .map((uses) => `${job.workflow}:${job.id} (${job.why}) uses ${uses}`);
   });
