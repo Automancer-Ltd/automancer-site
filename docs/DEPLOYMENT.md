@@ -60,6 +60,10 @@ with repository administration access. To undo this branch policy change, clear 
 bypassing the above settings** and **Require a pull request before merging** on the `main` branch
 protection rule, retaining the existing `checks` requirement.
 
+## Every merge is timed by a host timer (t40292)
+
+The release clock for route `automancer/site:pages-deploy` is opened and stopped by `site-release-on-merge.timer` on auto-vps (script `scripts/site-release-on-merge.sh` in automancer-ops), not by a lane. Each minute it compares main with the last commit it handled. A new merge opens the clock at the pull request's `mergedAt`, follows that commit's `deploy.yml` run, records the build, attest, deploy, verify and journey receipts, and stops the clock PASS once automancer.uk serves the commit's `build-revision`. A failed job fails the clock at once. Rollback: `systemctl --user disable --now site-release-on-merge.timer` on auto-vps; releases are then untimed again.
+
 ## Search engines hear about each release (IndexNow, t26811)
 
 Google recrawls on its own schedule; the IndexNow engines are told. One post to
