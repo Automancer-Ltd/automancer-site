@@ -138,14 +138,14 @@ describe('edge Worker in front of GitHub Pages', () => {
       await get(path);
       const sent = fetchSpy.mock.calls.at(-1)?.[0];
       const url = new URL(sent instanceof Request ? sent.url : String(sent));
-      expect(`${url.origin}${url.pathname}${url.search}`, path).toBe(`${PAGES}${path}`);
+      expect(url.href, path).toBe(`${PAGES}${path.split('?')[0]}`);
     }
     const twin = await get('//', 'text/markdown');
     expect(twin.headers.get('Content-Location')).toBe('/index.md');
     const twinAsked = fetchSpy.mock.calls.at(-1)?.[0];
     expect(twinAsked instanceof Request ? twinAsked.url : String(twinAsked as URL)).toBe(`${PAGES}/index.md`);
     expect(atOrigin('//evil.example/x', '?a=b').toString()).toBe('https://automancer.uk//evil.example/x?a=b');
-    expect(atPages('//evil.example/x', '?a=b').toString()).toBe(`${PAGES}//evil.example/x?a=b`);
+    expect(atPages('//evil.example/x').toString()).toBe(`${PAGES}//evil.example/x`);
   });
 
   // Pages serves the same file to everyone. Until t23955 the Worker copied the visitor's request,
@@ -172,10 +172,11 @@ describe('edge Worker in front of GitHub Pages', () => {
     };
     for (const [path, accept] of [['/services/', 'text/html'], ['/', 'text/markdown'], ['/nope', 'text/html'], ['/api/services.json', 'application/json']]) {
       fetchSpy.mockClear();
-      await worker.fetch(new Request(`https://automancer.uk${path}`, { headers: { ...visitor, Accept: accept } }));
+      await worker.fetch(new Request(`https://automancer.uk${path}?service=audit&ref=privacy-sample`, { headers: { ...visitor, Accept: accept } }));
       expect(fetchSpy, path).toHaveBeenCalled();
       for (const [input, init] of fetchSpy.mock.calls as [RequestInfo | URL, RequestInit?][]) {
         const sent = new Request(input, init);
+        expect(new URL(sent.url).search, path).toBe('');
         const names = [...sent.headers.keys()];
         expect(names, `${path} → ${sent.url}`).not.toContain('cookie');
         for (const name of names) expect(['if-none-match', 'if-modified-since', 'range', 'if-range'], `${path} sent ${name}`).toContain(name);
@@ -191,6 +192,19 @@ describe('edge Worker in front of GitHub Pages', () => {
     fetchSpy.mockClear();
     await get('/services/', 'text/html', 'HEAD');
     expect((fetchSpy.mock.calls[0][0] as Request).method).toBe('HEAD');
+  });
+
+  it('gives release readers a fresh origin URL without copying their query values', async () => {
+    const fetchSpy = vi.fn(serve);
+    vi.stubGlobal('fetch', fetchSpy);
+    for (const query of ['contract=1797665398969', 'for=' + 'a'.repeat(40), 'for=indexnow']) {
+      fetchSpy.mockClear();
+      const response = await get(`/api/services.json?${query}`);
+      expect(response.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const sent = fetchSpy.mock.calls[0][0] as Request;
+      expect(new URL(sent.url).search).toMatch(/^\?fresh=\d+$/);
+    }
   });
 
   it("asks for a page's Brotli copy with none of the visitor's details either (t24283)", async () => {
@@ -241,8 +255,10 @@ describe('edge Worker in front of GitHub Pages', () => {
   // Cloudflare's proxy (t15154). So the files come from the Pages project, and a visitor never sees
   // its address.
   it("moves GitHub's own redirects back onto automancer.uk", async () => {
-    vi.stubGlobal('fetch', vi.fn(serve));
+    const fetchSpy = vi.fn(serve);
+    vi.stubGlobal('fetch', fetchSpy);
     const res = await get('/privacy?ref=a%20b');
+    expect((fetchSpy.mock.calls[0][0] as Request).url).toBe(`${PAGES}/privacy`);
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('https://automancer.uk/privacy/?ref=a%20b');
     expect(res.headers.get('Strict-Transport-Security')).toBe('max-age=15552000');

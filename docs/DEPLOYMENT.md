@@ -614,6 +614,9 @@ The Pages site `Automancer-Ltd/automancer-site` has **no custom domain**. GitHub
 renews, and the Worker fetches every file from there (`PAGES_HOST`, `PAGES_PATH`, `atPages()`).
 GitHub's slash redirects name that address; `fromPages()` moves them back onto `automancer.uk`, and a
 redirect anywhere else answers a 502 problem rather than a loop.
+Visitor query strings stay on the public URL, including on a slash redirect so a contact link
+keeps its service selection. The Worker asks GitHub for the static path. When release tools request
+a fresh read, it uses its own timestamp in the origin query.
 
 Why: while `automancer.uk` was the Pages custom domain, GitHub could not renew its certificate behind
 Cloudflare's proxy (`bad_authz`, 15 Nov 2026). Each renewal meant setting the apex DNS-only for about
