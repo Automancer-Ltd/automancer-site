@@ -36,9 +36,9 @@ Resolved versions are from `pnpm-lock.yaml`, read 12 Dec 2026. (V)
 | Image tooling | Share cards | `sharp` 0.35.6, `resvg-napi` 0.15.0 | `package.json`, `src/lib/og-card.ts` |
 | Bundler | Vite, through Astro | `vite` 8.3.8 | `pnpm-lock.yaml` |
 | Runtime | Node | `>=26.0.0`; this machine ran v26.13.1 | `package.json` `engines` |
-| Types | TypeScript 7, checked with tsrs | `typescript` 6.0.3, `tsrs` 7.1.0-beta.tsrs5 | `package.json`; `tsconfig.json` extends `astro/tsconfigs/strict` with `checkJs` |
+| Types | TypeScript 7, checked with tsrs | `typescript` 7.1.2, `tsrs` 7.1.0-beta.tsrs5; `@typescript/typescript6` 6.0.2 for the Astro check only | `package.json`; `tsconfig.json` extends `astro/tsconfigs/strict` with `checkJs` |
 | Lint | oxlint, type-aware, warnings denied, no config file | `oxlint` 1.95.0 | `package.json` `lint` |
-| Astro check | Language server check beside the audit | `@astrojs/check` 0.9.12 | `package.json` |
+| Astro check | Language server check beside the audit, run as `astro-check` on its TypeScript 6 copy | `@astrojs/check` 0.9.12 | `package.json` |
 | Tests | Vitest against the built `dist/` | `vitest` 5.1.2, `happy-dom` 21.0.4 | `package.json`, `tests/` |
 | Browser tests | Playwright, phone and desktop | `@playwright/test` 1.65.1, `axe-core` 4.14.1 | `package.json`, `tests/journey/` |
 | Package manager | pnpm, one-day release quarantine, no trust downgrade | `pnpm` 12.25.1 | `package.json` `packageManager`, `pnpm-workspace.yaml` |

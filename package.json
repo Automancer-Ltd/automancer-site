@@ -17,7 +17,7 @@
     "edge:build": "node ops/edge/build.mjs",
     "lint": "node ops/edge/build.mjs --check && oxlint --ignore-pattern ops/edge/worker.js --type-aware --deny-warnings src tests ops alchemy.run.ts",
     "typecheck:ts": "test -f .astro/content.d.ts || astro sync; tsrs --noEmit",
-    "typecheck": "pnpm run typecheck:ts && astro check",
+    "typecheck": "pnpm run typecheck:ts && astro sync && astro-check",
     "check": "node ops/verify.mjs --quick",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -41,6 +41,7 @@
     "@astrojs/check": "^0.9.12",
     "@effect/platform-node": "4.2.1",
     "@playwright/test": "1.65.1",
+    "@typescript/typescript6": "^6.0.2",
     "alchemy": "2.0.0-beta.87",
     "axe-core": "^4.14.1",
     "esbuild": "0.28.2",
@@ -48,7 +49,7 @@
     "oxlint": "^1.95.0",
     "sentry": "4.8.0",
     "tsrs": "7.1.0-beta.tsrs5",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }
