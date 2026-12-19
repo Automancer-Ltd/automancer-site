@@ -3,7 +3,7 @@
 //
 //   node ops/verify.mjs           lint, TypeScript, the production-shaped build, then the dist/
 //                                 audit (Vitest) with Astro's check of .astro files beside it
-//   node ops/verify.mjs --quick   lint, TypeScript and the audit, without astro check; builds only
+//   node ops/verify.mjs --quick   lint, TypeScript and the audit, without the Astro check; builds only
 //                                 when dist/ is missing, older than a file the build reads, or not
 //                                 the audit build (a plain `pnpm run build` has other monitoring
 //                                 settings), so it never audits a dist/ your change did not make
@@ -11,9 +11,9 @@
 // SKIP_BUILD=1 audits the dist/ already there, as the deploy does on the bytes it publishes. It
 // never rebuilds: an unsuitable dist/ fails the audit's own checks.
 //
-// astro check only reads: the content types the build has just written to .astro/, and the source.
-// Nothing after the build writes .astro/, so it runs beside the audit with --noSync. Beside the
-// build instead, the build's own sync would rewrite the files it is reading.
+// The Astro check only reads: the content types the build has just written to .astro/, and the
+// source. Nothing after the build writes .astro/, and `astro-check` never syncs, so it runs beside
+// the audit. Beside the build instead, the build's own sync would rewrite the files it is reading.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -73,12 +73,14 @@ if (why) {
   console.log('\nverify: reusing dist/, built with the audit settings');
 }
 
-const types = quick ? null : run('astro', ['check', '--noSync'], { quiet: true });
+// @astrojs/check's own CLI, not `astro check`: the Astro CLI refuses TypeScript 7 while the
+// checker runs on the TypeScript 6 copy bound to @astrojs/check (docs/adr/0003).
+const types = quick ? null : run('astro-check', [], { quiet: true });
 const audit = await run('vitest', ['run'], { extraEnv: { SKIP_BUILD: '1' } });
 let failed = audit.code !== 0;
 if (types) {
   const { code, output } = await types;
-  console.log(`\n$ astro check --noSync (ran beside the audit)\n${output.trimEnd()}`);
+  console.log(`\n$ astro-check (ran beside the audit)\n${output.trimEnd()}`);
   failed ||= code !== 0;
 }
 process.exit(failed ? 1 : 0);

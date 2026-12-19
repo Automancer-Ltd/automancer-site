@@ -18,7 +18,7 @@ Run builds, tests and typechecks through `checkq` on auto-vps.
 ```bash
 checkq -- pnpm install --frozen-lockfile   # also runs `astro sync` (LSP types in .astro/)
 checkq -- pnpm run check                   # quick (~6 s): oxlint, tsrs, the audit; rebuilds dist/ first only if the tree changed since
-checkq -- pnpm run verify                  # the verdict CI and the deploy run: lint, tsrs, build, then the audit with astro check beside it
+checkq -- pnpm run verify                  # the verdict CI and the deploy run: lint, tsrs, build, then the audit with the Astro check beside it
 checkq -- pnpm run journey                 # visitor journey in a real browser (phone + desktop) on the built dist/
 checkq -- pnpm run compare                 # every sitemap page, phone + laptop, screenshot-compared with origin/main
 pnpm run serve                             # the built dist/ as production serves it, through the edge Worker
@@ -28,8 +28,9 @@ pnpm run serve                             # the built dist/ as production serve
 
 Both are `ops/verify.mjs` (t28204). `check` rebuilds `dist/` when it is missing or older than a file
 the build reads (`src/`, `public/`, `ops/`, the root config), so it never audits bytes your change
-did not make; it leaves out astro check (about 5 s). `verify` always builds, then runs astro check
-(`--noSync`: it only reads the `.astro/` types the build just wrote) beside the audit, and reports
+did not make; it leaves out the Astro check (about 5 s). `verify` always builds, then runs the Astro
+checker (`astro-check` from `@astrojs/check`, on the retained TypeScript 6 copy: it only reads the
+`.astro/` types the build just wrote) beside the audit, and reports
 both. Tests and the journey build alike, with monitoring on as production ships it
 (`auditBuildEnv` in `tests/support/build-env.ts`), so `check` after `journey` audits a good build.
 `SKIP_BUILD=1` skips the build in all three: the deploy runs `SKIP_BUILD=1 pnpm run verify` on the
@@ -291,3 +292,4 @@ The Blueprint (Subscriptions / Tech Stack) asks TypeScript work to look for Effe
 - XState: does not fit. No page holds multi-step state.
 - TanStack: does not fit. Pages are static HTML with no client data fetching, tables or client routing.
 - Effect's official checker (`@effect/tsgo`): excepted for now, 15 Dec 2026, because the repository's pinned tsrs and oxlint are not supported by it and it reports a false error on clean code (`docs/adr/0002-effect-checker-exception.md`, t37579).
+- TypeScript: 7.1.2 (t40537, 19 Dec 2026), checked with the pinned `tsrs`. `@astrojs/check` 0.9.12 still needs TypeScript 6's old compiler API, so `@typescript/typescript6` 6.0.2 is kept only for the Astro checker, which runs as `astro-check` because the Astro CLI's `astro check` refuses TypeScript 7 (upstream withastro/roadmap#1321; `docs/adr/0003-typescript-7-and-astro-check.md`).
