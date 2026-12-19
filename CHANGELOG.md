@@ -1,5 +1,14 @@
 # Release notes
 
+## v2026.12.19.1 — 19 December 2026
+
+Visitors can follow shared links without sending query details to GitHub Pages.
+
+### Improvements
+
+- Query strings are kept out of requests to GitHub Pages when visitors follow links on the site.
+
+
 ## v2026.12.16.2 — 16 December 2026
 
 Automancer’s case studies and field notes now have shorter titles and descriptions in search results, while their page wording stays the same.
