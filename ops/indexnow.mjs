@@ -9,7 +9,7 @@
 // shows that whoever submits URLs for automancer.uk can also publish files there.
 //
 // Two steps, because only the build can see the release before it is live:
-//   --plan   (deploy.yml build job, before the deploy) compares the build with what production
+//   --plan   (deploy.yml attest job, before the deploy) compares the build with what production
 //            serves now, page by page, on everything a search result is made from: the page's words
 //            (`contentSha256` in /api/pages.json, the same hash that dates pages,
 //            src/integrations/page-dates.ts) and its search listing (`searchListing()`: the <title>,

@@ -111,10 +111,19 @@ jobs:
           artifact-ids: ${{ needs.prepare.outputs.pages-artifact-id }}
           path: ${{ runner.temp }}/release
 
+      # Production shows the revision the archive was built from (t41081): the pull request's tested
+      # commit for a release from now on, its merge commit for an older one. The archive names it on
+      # its home page, so the check reads that, not the merge commit the restore was asked for.
       - name: Verify production serves the restored release
-        env:
-          REVISION: ${{ inputs.revision }}
-        run: ops/verify-production.sh --expected-revision "$REVISION" https://automancer.uk
+        run: |
+          built=$(mktemp -d)
+          trap 'rm -rf "$built"' EXIT
+          tar -xf "$RUNNER_TEMP/release/artifact.tar" -C "$built"
+          built_from=$(grep -o 'name="build-revision" content="[0-9a-f]\{40\}"' "$built/index.html" \
+            | head -1 | sed 's/.*content="//;s/"$//')
+          [[ $built_from =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The restored archive names no build revision." >&2; exit 1; }
+          echo "The restored archive was built from $built_from."
+          ops/verify-production.sh --expected-revision "$built_from" https://automancer.uk
 
       # Every data centre drops the pages it kept, the bad release's among them, so none serves one
       # as its first view after the restore (t33984). After the revision check above, so the next

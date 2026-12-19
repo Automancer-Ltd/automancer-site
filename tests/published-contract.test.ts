@@ -197,10 +197,14 @@ describe('the release check runs where the policy says it does', () => {
     expect(step, 'the pull request check must fail when production cannot be read').not.toContain('--allow-unreachable');
   });
 
-  it('every release compares the exact build it publishes, before it uploads it', () => {
+  it('every release publishes the archive whose contract check ran on its pull request, before that archive was uploaded', () => {
+    // t41081: the release publishes the archive ci.yml built and checked, so the check runs there, on those bytes.
+    const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+    const check = ci.indexOf('ops/contract/check-surface.mjs --baseline=https://automancer.uk');
+    expect(check, 'ci.yml no longer runs the contract check').toBeGreaterThan(-1);
+    expect(check, 'the contract check must run before the Pages archive is uploaded').toBeLessThan(ci.indexOf('upload-pages-artifact'));
     const deploy = readFileSync(join(ROOT, '.github/workflows/deploy.yml'), 'utf8');
-    const check = deploy.indexOf('ops/contract/check-surface.mjs --baseline=https://automancer.uk');
-    expect(check, 'deploy.yml no longer runs the contract check').toBeGreaterThan(-1);
-    expect(check, 'the contract check must run before the Pages archive is uploaded').toBeLessThan(deploy.indexOf('upload-pages-artifact'));
+    expect(deploy, 'deploy.yml must publish the archive ci.yml built, not build or upload its own').not.toContain('upload-pages-artifact');
+    expect(deploy, 'deploy.yml must publish the archive ci.yml built, not build its own').not.toContain('pnpm run build');
   });
 });
