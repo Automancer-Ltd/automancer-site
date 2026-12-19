@@ -29,8 +29,8 @@ import { reportException, reportFrame, browserEvent, emptyDiagnostic, envelopeHe
 //   - Fingerprinted files are cached for a year and fonts and images for a
 //     day, in browsers and at the edge (cachePolicy; t18923), their Brotli
 //     copies included (edgeKept; t28262).
-//   - GitHub Pages is asked for the file only: none of the visitor's IP
-//     address, cookies, Referer or browser details go with it (pagesRequest).
+//   - GitHub Pages is asked for the file only: none of the visitor's query,
+//     IP address, cookies, Referer or browser details go with it.
 //   - A browser that takes Brotli gets the copy the build compressed at the
 //     highest level (BROTLI_TYPES, src/integrations/precompress.ts), not
 //     Cloudflare's quicker on-the-fly compression: about a quarter fewer bytes.
@@ -742,14 +742,12 @@ function releaseHook(request, env) {
 }
 
 /**
- * The same `pathname` and `search` on the Pages project the files are fetched from.
+ * The same `pathname` on the Pages project the files are fetched from.
  * @param {string} pathname
- * @param {string} [search]
  */
-export function atPages(pathname, search = '') {
+export function atPages(pathname) {
   const out = new URL(`https://${PAGES_HOST}`);
   out.pathname = PAGES_PATH + pathname;
-  out.search = search;
   return out;
 }
 
@@ -804,7 +802,12 @@ const isHtml = (response) => (response.headers.get('Content-Type') ?? '').starts
  * @param {CachePolicy | null} policy
  */
 async function fetchPageFile(url, request, policy) {
-  const file = atPages(url.pathname, url.search);
+  const file = atPages(url.pathname);
+  // Contract checks, page dates and IndexNow ask for a fresh copy. Use the
+  // Worker's clock so no visitor query value reaches the static origin.
+  if (/^\?(?:contract=\d{13}|for=(?:[0-9a-f]{40}|indexnow))$/.test(url.search)) {
+    file.search = `fresh=${Math.floor(Date.now() / 1000)}`;
+  }
   /** @type {EdgeFetchInit} */
   const options = {
     redirect: 'manual',
@@ -825,15 +828,16 @@ async function fetchPageFile(url, request, policy) {
 /**
  * A redirect GitHub Pages sent (`/services` → `/services/`) moved back onto the
  * public site, or null when it leaves the Pages project. GitHub names its own
- * address in Location; a visitor must never be sent there.
+ * address in Location; keep the visitor's query on the public URL.
  * @param {string | null} location
+ * @param {string} [search]
  */
-export function fromPages(location) {
+export function fromPages(location, search = '') {
   if (!location) return null;
   const to = new URL(location, atPages('/'));
   if (to.host !== PAGES_HOST) return null;
   if (to.pathname !== PAGES_PATH && !to.pathname.startsWith(`${PAGES_PATH}/`)) return null;
-  return atOrigin(to.pathname.slice(PAGES_PATH.length) || '/', to.search).toString();
+  return atOrigin(to.pathname.slice(PAGES_PATH.length) || '/', search).toString();
 }
 
 /**
@@ -1871,7 +1875,7 @@ function respond(request, env, ctx) {
     const res = yield* fromOrigin(() => pages.file(url, request, policy));
 
     if (res.status >= 300 && res.status < 400 && res.headers.has('Location')) {
-      const back = fromPages(res.headers.get('Location'));
+      const back = fromPages(res.headers.get('Location'), url.search);
       // Anywhere else means the Pages site is misconfigured (a custom domain put
       // back on it sends every file to automancer.uk, which would loop forever).
       if (!back) return yield* new BadOrigin();
