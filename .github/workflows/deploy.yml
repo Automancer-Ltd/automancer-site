@@ -1,22 +1,13 @@
 name: Deploy to GitHub Pages
 
-# Every push to main builds, deploys and verifies automancer.uk.
+# Every push to main publishes automancer.uk and checks production serves it.
 #
-# There is no CI run on main: a merge can produce a tree no pull request
-# tested. The build job builds this exact commit once, with production's
-# settings, then runs lint, typecheck and the whole dist/ audit on those bytes
-# before uploading them. The attest job signs and verifies that archive
-# before the deploy job publishes it. The verify job checks production.
-#
-# Every job that holds more than a read token (any `write` permission, an
-# identity token, an environment or a secret) runs each `uses:` pinned to a full
-# commit SHA, with the human-readable version in a trailing comment. Version tags
-# are mutable upstream, so the pin is what guarantees those jobs run the code we
-# reviewed: `pages: write` publishes the site, and clear-edge's `actions: write`
-# could start restore.yml and put an older release live. Read-only jobs may
-# follow Automancer-Ltd/estate-checks' moving `v1` tag (its README, t26558).
-# tests/workflow-pins.test.ts holds the rule. Dependabot's github-actions
-# ecosystem (.github/dependabot.yml) refreshes both the SHA and the comment.
+# Nothing is built, linted, audited or scanned here (t41081). The pull request's run of ci.yml
+# (the required check `checks`) builds the site once, lints and audits those bytes, scans the
+# history, runs the visitor journey and uploads the archive as `pages-<tree>`. A merge publishes
+# exactly that tree: the attest job finds the archive by the merged commit's tree, refuses it
+# unless the run that built it succeeded, signs it and publishes the same bytes. Merging a branch
+# that is not up to date with main changes the tree, so no archive matches and nothing publishes.
 on:
   push:
     branches: [main]
@@ -30,7 +21,7 @@ on:
         default: ""
 
 # Only the deploy job can publish to Pages, and only the attest job can
-# write attestations. The build and journey jobs install third-party packages.
+# write attestations. The attest job holds no Pages write permission.
 permissions:
   contents: read
 
@@ -40,25 +31,21 @@ concurrency:
   group: ${{ inputs.clear_edge_at && 'pages-clear-edge' || 'pages' }}
   cancel-in-progress: false
 
-env:
-  # Bound stalled npm registry requests to about two minutes including retries.
-  PNPM_CONFIG_FETCH_TIMEOUT: "20000"
-  PNPM_CONFIG_FETCH_RETRIES: "4"
-  PNPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "2000"
-  PNPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "10000"
-
 jobs:
-  build:
-    if: ${{ !inputs.clear_edge_at }}
+  # Finds the archive the pull request built for this exact tree, checks it, signs it and
+  # publishes the same bytes from this run. It also reads what production serves before the
+  # deploy, so the announcement plan compares against the release it replaces.
+  attest:
+    if: ${{ !inputs.clear_edge_at && github.ref == 'refs/heads/main' }}
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
-      attestations: read
-      deployments: read
+      id-token: write
+      attestations: write
     outputs:
-      pages-artifact-id: ${{ steps.pages-artifact.outputs.artifact_id }}
+      build-revision: ${{ steps.tested.outputs.revision }}
       indexnow-urls: ${{ steps.indexnow.outputs.urls }}
     steps:
       # A boat.dev runner can start before its disk has swapped in; a no-op elsewhere.
@@ -67,117 +54,48 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
-      - name: Scan commit history for secrets
-        run: |
-          scan_dir=$(mktemp -d)
-          trap 'rm -rf "$scan_dir"' EXIT
-          curl --fail --silent --show-error --location --max-time 60 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$scan_dir/gitleaks.tar.gz"
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $scan_dir/gitleaks.tar.gz" | sha256sum --check
-          tar -xzf "$scan_dir/gitleaks.tar.gz" -C "$scan_dir" gitleaks
-          # HEAD excludes unrelated PR refs; -m also scans merge-resolution diffs.
-          "$scan_dir/gitleaks" git --redact --config .gitleaks.toml --log-opts="HEAD -m"
-
-      - name: Set up Node and pnpm
-        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        with:
-          runtime: node@26
-          cache: true
-          install: false
-
-      - name: Audit the full lockfile before installing dependencies
-        timeout-minutes: 3
-        run: pnpm audit --audit-level high
-
-      - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile --no-runtime
-
-      - name: Build
-        run: pnpm run build
-        # Sourced from the repository Actions variable (populated from BWS
-        # AUT_SENTRY_WEB_DSN). Astro/Vite only exposes PUBLIC_* values to the
-        # browser bundle, so this makes production Pages builds observable
-        # without placing a DSN in the repository or local dotenv files.
-        # Each Sentry event names the commit that built its page (the page's
-        # build-revision meta, read by src/scripts/sentry.ts, t26545).
-        #
-        # SERVED_PAGES_URL is the page index production serves now: a page
-        # whose words this build leaves unchanged keeps the date it publishes
-        # (src/integrations/page-dates.ts). The query only defeats caches. If
-        # production cannot be read, pages keep their built dates.
-        env:
-          PUBLIC_AUT_SENTRY_WEB_DSN: ${{ vars.PUBLIC_AUT_SENTRY_WEB_DSN }}
-          SERVED_PAGES_URL: https://automancer.uk/api/pages.json?for=${{ github.sha }}
-
-      # The pull request's verdict, run on the bytes this job uploads (the
-      # audit reads the dist/ above instead of building its own).
-      - name: Lint, typecheck and audit the build that ships
-        run: pnpm run verify
-        env:
-          SKIP_BUILD: "1"
-
-      # The same comparison the pull request ran, on the exact bytes this
-      # release publishes, against what production serves now (t25827). If
-      # production cannot be read, a fix must still ship: the step warns that
-      # nothing was compared instead of failing.
-      - name: Keep every promise production publishes to machines
-        timeout-minutes: 3
-        run: node ops/contract/check-surface.mjs --baseline=https://automancer.uk --candidate=dist --allow-unreachable
-
-      # Which pages this release adds, changes or removes, by their words, against what production
-      # serves now (t26811). The journey job announces them to search engines once they are live.
-      # Production does not change until this run's deploy, so it is read here.
-      - name: Plan which pages to announce to search engines
-        id: indexnow
-        timeout-minutes: 2
-        run: node ops/indexnow.mjs --plan --dist=dist --from=https://automancer.uk
-
-      # Pages kept at the edge, in a browser or in an open tab can come from an earlier release,
-      # and name the scripts and compression dictionary that release built (t26531). Add each one
-      # the last signed Pages archive serves that this build no longer makes and that stopped being
-      # built less than 8 days ago. After the audit: the budgets measure this build's own files.
-      - name: Keep the files earlier releases' pages load
-        timeout-minutes: 3
+      # The archive is named by the merged tree. Only an archive whose building run concluded
+      # success is used: a red or cancelled ci.yml run never publishes, even when it uploaded.
+      - name: Find the archive the pull request built for this tree
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          previous=$(mktemp -d)
-          trap 'rm -rf "$previous"' EXIT
-          if timeout 90s ops/ci/previous-pages.sh "$previous"; then
-            node ops/carry-forward.mjs --dist=dist --previous-dist="$previous"
-          else
-            echo '::warning::No verified prior Pages archive is available. This release will carry no older assets.'
-            node ops/carry-forward.mjs --dist=dist
+          tree=$(git rev-parse 'HEAD^{tree}')
+          name="pages-$tree"
+          found=
+          while IFS=$'\t' read -r run_id; do
+            read -r path event conclusion < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" \
+              --jq '[.path, .event, .conclusion] | join(" ")')
+            if [[ $path == .github/workflows/ci.yml && $event =~ ^(pull_request|workflow_dispatch)$ && $conclusion == success ]]; then
+              found=$run_id
+              break
+            fi
+          done < <(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=30" \
+            --jq '.artifacts | sort_by(.created_at) | reverse | .[] | select(.expired | not) | select(.workflow_run != null) | .workflow_run.id')
+          if [[ -z $found ]]; then
+            echo "::error::No green pull-request build of tree $tree is available as $name. Update the pull request to the current main, let CI run, then merge it again." >&2
+            exit 1
           fi
+          echo "Tree $tree was built and audited by ci.yml run $found."
+          gh run download "$found" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/built"
+          mkdir -p "$RUNNER_TEMP/pages" "$RUNNER_TEMP/dist"
+          mv "$RUNNER_TEMP/built/artifact.tar" "$RUNNER_TEMP/pages/artifact.tar"
+          tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C "$RUNNER_TEMP/dist"
 
-      - name: Upload artifact
-        id: pages-artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: ./dist
-          # The action drops dot-prefixed paths by default, which is why
-          # /.well-known/ answered 404 in production. GitHub Pages serves them.
-          include-hidden-files: true
-          retention-days: 90
+      # The revision the archive was built from, named on every page. Production serves this value,
+      # so the verify job checks it, not the merge commit.
+      - name: Read the revision the archive was built from
+        id: tested
+        run: |
+          revision=$(grep -o 'name="build-revision" content="[0-9a-f]\{40\}"' "$RUNNER_TEMP/dist/index.html" \
+            | head -1 | sed 's/.*content="//;s/"$//')
+          [[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The archive names no build revision." >&2; exit 1; }
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "The archive was built from $revision."
 
-  attest:
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    steps:
-      - name: Download the audited Pages archive
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.build.outputs.pages-artifact-id }}
-          path: ${{ runner.temp }}/pages
-
+      # Signed by this run, on main, for the merged commit; it verifies the archive's own bytes.
       - name: Sign the Pages archive
         id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -195,6 +113,22 @@ jobs:
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/deploy.yml" \
             --source-ref refs/heads/main \
             --source-digest "$GITHUB_SHA"
+
+      # Which pages this release adds, changes or removes, by their words, against what production
+      # serves now (t26811). The journey job announces them to search engines once they are live.
+      # Production does not change until this run's deploy, so it is read here, before the deploy.
+      - name: Plan which pages to announce to search engines
+        id: indexnow
+        timeout-minutes: 2
+        run: node ops/indexnow.mjs --plan --dist="$RUNNER_TEMP/dist" --from=https://automancer.uk
+
+      # The deploy publishes this run's own copy of the signed archive, under the name Pages reads.
+      - name: Hand the signed archive to GitHub Pages
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/pages/artifact.tar
+          retention-days: 90
 
   # The only job with Pages write access. The pinned action takes the run's
   # immutable github-pages artifact by name after its attestation passes.
@@ -217,7 +151,7 @@ jobs:
   # GitHub records the publisher's result as the Pages deployment status.
   # Live checks fail the release workflow without changing that record.
   verify:
-    needs: [build, deploy]
+    needs: [attest, deploy]
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     permissions:
@@ -233,18 +167,20 @@ jobs:
       - name: Download the verified Pages archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.build.outputs.pages-artifact-id }}
+          name: github-pages
           path: ${{ runner.temp }}/pages
 
       # Verification against PRODUCTION ITSELF: deploy-pages only proves GitHub
       # accepted the artifact. This fails the run unless every page answers,
       # unknown paths are a real 404, the machine surfaces and legal footer are
-      # served, TLS is valid, and production serves this run's exact revision.
+      # served, TLS is valid, and production serves the revision the archive was built from.
       # The assertions are shared with the 30-minute host monitor (docs/DEPLOYMENT.md).
       - name: Verify production serves the new deploy
-        run: ops/verify-production.sh --expected-revision "$GITHUB_SHA" https://automancer.uk
+        env:
+          BUILD_REVISION: ${{ needs.attest.outputs.build-revision }}
+        run: ops/verify-production.sh --expected-revision "$BUILD_REVISION" https://automancer.uk
 
-      - name: Verify live response bodies match the signed Pages archive
+      - name: Verify live response bodies match the signed archive
         run: |
           release=$(mktemp -d)
           trap 'rm -rf "$release"' EXIT
@@ -312,7 +248,7 @@ jobs:
   # endpoint and Turnstile are stubbed, so nothing is sent. Its own job, with
   # neither pages: write nor id-token, because it runs `pnpm install`.
   journey:
-    needs: [build, verify]
+    needs: [attest, verify]
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     permissions:
@@ -365,5 +301,5 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 2
         env:
-          INDEXNOW_URLS: ${{ needs.build.outputs.indexnow-urls }}
+          INDEXNOW_URLS: ${{ needs.attest.outputs.indexnow-urls }}
         run: node ops/indexnow.mjs --submit --from=https://automancer.uk

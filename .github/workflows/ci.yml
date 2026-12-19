@@ -1,6 +1,8 @@
 name: CI
-# The pull-request verdict. Pushes to main are re-checked by deploy.yml's build
-# job on the merged tree itself, so this workflow never runs on main.
+# The pull-request verdict. The build, the audit, the secret scan and the journey all run here, and
+# the archive this run builds is uploaded as `pages-<tree>`. A merge publishes that archive: deploy.yml
+# finds it by the merged commit's tree and runs no build of its own (t41081). Pushes to main are not
+# re-built there, so this workflow never runs on main.
 on:
   pull_request:
     branches: [main]
@@ -23,6 +25,12 @@ jobs:
     # Stops a stuck job only; an honest run takes about two minutes. Speed is a
     # target we measure, never a limit that cancels a run.
     timeout-minutes: 20
+    # Read-only, for the carry-forward step: it reads the last deployment's archive (previous-pages.sh).
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      deployments: read
     steps:
     # A boat.dev runner can start before its disk has swapped in; a no-op elsewhere.
     - name: Wait for the runner's disk
@@ -51,6 +59,7 @@ jobs:
       run: ops/ci/beside.sh start self-tests sh -c 'ops/verify-production.sh --self-test && ops/test-preview-target.sh'
     - name: Run Estate Checks
       uses: Automancer-Ltd/estate-checks@v1
+    # A merge requirement: the secret scan runs on every pull request, never at release (t41081).
     - name: Scan commit history for secrets
       run: |
         scan_dir=$(mktemp -d)
@@ -76,11 +85,27 @@ jobs:
     # updates the journey never reads, and the runner's apt mirror often crawled
     # at about 64 kB/s: over 2 minutes in 11 of the 19 pull requests before
     # t25593, up to 10. Nothing before the journey uses it, so it downloads
-    # while verify runs (t27546); the timeout guards a stalled download.
-    - name: Start downloading the journey browser beside verify
+    # while the build runs (t27546); the timeout guards a stalled download.
+    - name: Start downloading the journey browser beside the build
       run: ops/ci/beside.sh start browser timeout 300 pnpm exec playwright install chromium
-    - name: Lint, typecheck, build and test
+    # The archive that ships: built once, with production's settings (t41081). Sourced from the
+    # repository Actions variable (populated from BWS AUT_SENTRY_WEB_DSN). Astro/Vite only exposes
+    # PUBLIC_* values to the browser bundle, so this makes production Pages builds observable
+    # without placing a DSN in the repository or local dotenv files. Each Sentry event names the
+    # commit that built its page (the page's build-revision meta, read by src/scripts/sentry.ts,
+    # t26545). SERVED_PAGES_URL is the page index production serves now: a page whose words this
+    # build leaves unchanged keeps the date it publishes (src/integrations/page-dates.ts).
+    - name: Build the site that ships
+      run: pnpm run build
+      env:
+        PUBLIC_AUT_SENTRY_WEB_DSN: ${{ vars.PUBLIC_AUT_SENTRY_WEB_DSN }}
+        SERVED_PAGES_URL: https://automancer.uk/api/pages.json?for=${{ github.sha }}
+    # Lint, typecheck and the whole dist/ audit, on the bytes the release publishes (SKIP_BUILD: the
+    # build above is the one that ships, and the audit reads its dist/).
+    - name: Lint, typecheck and audit the build that ships
       run: pnpm run verify
+      env:
+        SKIP_BUILD: "1"
     # The release before this one is production: /api/stability.json promises
     # machines that its endpoint paths, operation ids, field names, service ids,
     # page URLs and enum values stay. Fail the pull request that drops one
@@ -93,12 +118,44 @@ jobs:
       run: ops/ci/beside.sh wait browser
     - name: Visitor journey (phone and desktop, against the built dist/)
       timeout-minutes: 10
-      # The dist/ verify just built and audited, not a second build of it.
+      # The dist/ the build above made and the audit read, not a second build of it.
       run: pnpm run journey
       env:
         SKIP_BUILD: "1"
+    # Pages kept at the edge, in a browser or in an open tab can come from an earlier release, and
+    # name the scripts and compression dictionary that release built (t26531). Add each one the last
+    # signed Pages archive serves that this build no longer makes and that stopped being built less
+    # than 8 days ago. After the audit and the journey: the budgets measure this build's own files.
+    - name: Keep the files earlier releases' pages load
+      timeout-minutes: 3
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        previous=$(mktemp -d)
+        trap 'rm -rf "$previous"' EXIT
+        if timeout 90s ops/ci/previous-pages.sh "$previous"; then
+          node ops/carry-forward.mjs --dist=dist --previous-dist="$previous"
+        else
+          echo '::warning::No verified prior Pages archive is available. This release will carry no older assets.'
+          node ops/carry-forward.mjs --dist=dist
+        fi
     # Reported even when an earlier step failed, so a red run shows every verdict.
     - name: Self-test the production checker and the preview target's deploy logic
       if: ${{ !cancelled() }}
       timeout-minutes: 5
       run: ops/ci/beside.sh wait self-tests
+    # Last, so a red run uploads nothing. A merge publishes this archive only when this run is green.
+    - name: Name the archive by its tree
+      id: tree
+      run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+    - name: Upload the archive the merge will publish
+      id: pages-artifact
+      uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      with:
+        name: pages-${{ steps.tree.outputs.tree }}
+        path: ./dist
+        # The action drops dot-prefixed paths by default, which is why
+        # /.well-known/ answered 404 in production. GitHub Pages serves them.
+        include-hidden-files: true
+        # A merge can wait for review and for an up-to-date branch: keep the archive for that long.
+        retention-days: 90

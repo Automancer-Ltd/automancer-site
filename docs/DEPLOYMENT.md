@@ -1,39 +1,12 @@
 # Deploying automancer.uk
 
 ## How a change reaches production
-
-1. Pull request → `.github/workflows/ci.yml` job `checks` (the one required context): estate
-   checks, `pnpm run verify` (lint, typecheck, build, `dist/` audit), the visitor journey
-   (`SKIP_BUILD=1 pnpm run journey`, Playwright at phone and desktop width on the `dist/` verify
-   just built and audited), the `ops/` self-tests, and the published contract: `node
-   ops/contract/check-surface.mjs` reads every identifier `/api/stability.json` promises machines
-   from production (endpoint paths, operationIds, response field names, service ids, page URLs,
-   enum values) and fails when the built `dist/` drops one without a deprecation that has run its
-   notice (t25827). Steps that mostly wait and read nothing the others make (the `ops/`
-   self-tests, the browser download) start in the background with `ops/ci/beside.sh start` and
-   report with `ops/ci/beside.sh wait` where they used to run, so the check no longer waits for
-   them one after another (t27546). The deploy's production journey reloads the release's pages
-   at the edge the same way, while Node and the browser are set up.
-2. Merge to `main` → `.github/workflows/deploy.yml`, in about two minutes:
-   - `build` builds the merged commit once, with the Sentry DSN and production's page dates
-     (each Sentry event names the commit from the page's `build-revision`, t26545), then runs lint, typecheck and the whole `dist/` audit on those
-     exact bytes before uploading them as the Pages artifact (a merge can produce a tree no pull
-     request tested; there is no separate CI run on `main`). It compares those bytes with the
-     promises production publishes, as the pull request did, with `--allow-unreachable`: if
-     production cannot be read, the release still ships (it may be the fix) and the step's warning
-     says nothing was compared. It plans which pages to announce to search engines (`node
-     ops/indexnow.mjs --plan`, below), and last it adds the files earlier releases' pages still load
-     (`ops/carry-forward.mjs`, below). It holds no Pages or OIDC permission: only `deploy` can publish;
-   - `attest` downloads the audited archive by its artifact ID, signs its SHA-256 digest
-     with GitHub artifact attestations and verifies the signature, workflow and exact
-     `main` commit. Then `deploy` publishes the same archive with `actions/deploy-pages`;
-   - the read-only `verify` job runs
-     `ops/verify-production.sh --expected-revision "$GITHUB_SHA" https://automancer.uk`
-     and compares live response bodies with the signed archive. A failed check fails the release
-     workflow. GitHub's deployment status records the result of publishing the archive;
-   - the `journey` job then runs the same Playwright visitor journey against `https://automancer.uk`
-     (read-only: the enquiry endpoint and Turnstile are stubbed, nothing is sent). Last, it
-     announces the release's changed pages to search engines (IndexNow, below).
+1. Pull request → `.github/workflows/ci.yml` job `checks` (the one required context). It builds the site once with production's settings (`pnpm run build`, with the Sentry DSN and production's page dates), then lints, typechecks and audits those exact bytes (`SKIP_BUILD=1 pnpm run verify`), runs the secret scan over the history, the published-contract check against production (`node ops/contract/check-surface.mjs`), the visitor journey on the same `dist/` (`SKIP_BUILD=1 pnpm run journey`, Playwright at phone and desktop width), the `ops/` self-tests, and the carry-forward of the files earlier releases' pages still load (`ops/carry-forward.mjs`). Last, it uploads that `dist/` as the Pages archive `pages-<tree>`, named by the git tree of the commit it built. Steps that mostly wait and read nothing the others make (the `ops/` self-tests, the browser download) start in the background with `ops/ci/beside.sh start` and report with `ops/ci/beside.sh wait` where they used to run (t27546). The build checks out GitHub's test merge of the branch into `main`, so its `build-revision` is that commit, which has the same tree as the merged commit.
+2. Merge to `main` → `.github/workflows/deploy.yml`, in about a minute. Nothing is built, linted, audited or scanned there (t41081):
+   - `attest` finds the archive named for the merged commit's tree among the archives of green `ci.yml` runs. A merge of a branch that is not up to date with `main` changes the tree, no archive matches, and nothing publishes. It reads the revision the archive was built from (the `build-revision` on its home page), signs and verifies the archive's own bytes with GitHub artifact attestations (signer `deploy.yml`, the merge commit), plans which pages to announce to search engines (`node ops/indexnow.mjs --plan`, against what production serves before the deploy), and hands the same signed bytes to `deploy`. It holds no Pages write permission;
+   - `deploy` publishes that archive with `actions/deploy-pages`;
+   - the read-only `verify` job runs `ops/verify-production.sh --expected-revision <build revision>` and compares live response bodies with the signed archive. A failed check fails the release workflow. GitHub's deployment status records the result of publishing the archive;
+   - the `journey` job then runs the same Playwright visitor journey against `https://automancer.uk` (read-only: the enquiry endpoint and Turnstile are stubbed, nothing is sent). Last, it announces the release's changed pages to search engines (IndexNow, below).
 3. Record the production verification with estate-watch (`deploy-verify` skill in Executor):
    `deploy.start({ product: "site", url: "https://automancer.uk", commit })` straight after the
    merge, with the merge commit's full SHA (it exists only once merged) and before Pages publishes
@@ -62,7 +35,7 @@ protection rule, retaining the existing `checks` requirement.
 
 ## Every merge is timed by a host timer (t40292)
 
-The release clock for route `automancer/site:pages-deploy` is opened and stopped by `site-release-on-merge.timer` on auto-vps (script `scripts/site-release-on-merge.sh` in automancer-ops), not by a lane. Each minute it compares main with the last commit it handled. A new merge opens the clock at the pull request's `mergedAt`, follows that commit's `deploy.yml` run, records the build, attest, deploy, verify and journey receipts, and stops the clock PASS once automancer.uk serves the commit's `build-revision`. A failed job fails the clock at once. Rollback: `systemctl --user disable --now site-release-on-merge.timer` on auto-vps; releases are then untimed again.
+The release clock for route `automancer/site:pages-deploy` is opened and stopped by `site-release-on-merge.timer` on auto-vps (script `scripts/site-release-on-merge.sh` in automancer-ops), not by a lane. Each minute it compares main with the last commit it handled. A new merge opens the clock at the pull request's `mergedAt`, follows that commit's `deploy.yml` run, records the build, attest, deploy, verify and journey receipts, and stops the clock PASS once automancer.uk serves a `build-revision` whose tree is the merged commit's tree. Since t41081 the revision served is the commit the pull request's build checked out, not the merge commit, so the timer compares trees; it must be changed before the first release that uses this route. A failed job fails the clock at once. Rollback: `systemctl --user disable --now site-release-on-merge.timer` on auto-vps; releases are then untimed again.
 
 ## Search engines hear about each release (IndexNow, t26811)
 
