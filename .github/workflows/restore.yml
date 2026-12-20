@@ -66,6 +66,14 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
+      # The restored release is the live one until the next deploy: the integrity watch and that
+      # deploy's carry-forward read this copy, so it must be kept as long as a release (t41521).
+      - name: Check the archive is kept as long as rollback promises
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.pages-artifact.outputs.artifact-id }}
+        run: ops/ci/check-retention.sh "$ARTIFACT_ID"
+
   # Only the GitHub Pages action runs with publication rights. The archive
   # has already passed the signature and compatibility checks in prepare.
   restore:

@@ -968,9 +968,13 @@ lasts.
 
 It needs no pull request, no CI, no npm registry, no advisory feed and no package install, so it
 works when a package has turned hostile, the registry is down or the advisory gate refuses every
-build. Archives are kept 90 days, so any release from the last 90 days can come back. The edge
-Worker stays as it is: a restored release is served by the Worker live now, which is why it must
-pass `restorable.mjs`. To repair live bytes the integrity watch found changed, restore the live
+build. Archives are kept 90 days, so any release from the last 90 days can come back. That lifetime
+is the repository's own artifact retention (Settings › Actions › General), not the workflows'
+`retention-days`, which GitHub cuts to it without a word: it was 7 days until 20 Dec 2026 (t41521),
+so no release older than a week could come back. The deploy and the restore now read the lifetime
+GitHub gave each archive (`ops/ci/check-retention.sh`) and publish nothing when it is under 90 days.
+The edge Worker stays as it is: a restored release is served by the Worker live now, which is why
+it must pass `restorable.mjs`. To repair live bytes the integrity watch found changed, restore the live
 release's own commit.
 
 Then revert on `main` as below. Until that lands, `main` still holds the bad change, and the next
@@ -984,7 +988,8 @@ reverted, the starting tree served byte-identical, the candidate-only file back 
 
 ## Verify the signed Pages archive
 
-While GitHub retains the artifact (90 days, so the integrity watch can always fetch the live
+While GitHub retains the artifact (90 days, held by the repository's artifact retention and checked
+on every release by `ops/ci/check-retention.sh`, so the integrity watch can always fetch the live
 release's), download it from the deploy run and check the
 same archive against the attestation published by that run. Use the full deploy commit shown
 by the run as `commit`.
