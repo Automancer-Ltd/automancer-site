@@ -1,0 +1,41 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  "entry": [
+    "src/data/wellknown-api-catalog.ts",
+    "src/data/wellknown-ard.ts",
+    "src/edge/frame.ts",
+    "src/data/wellknown-agent.ts",
+    "src/data/wellknown-security.ts"
+  ],
+  "supportEntry": [
+    "ops/ci/restorable.mjs",
+    "ops/edge/apply.ts",
+    "ops/edge/probe-matrix.mjs",
+    "ops/journey-build.mjs",
+    "ops/perf/*.mjs",
+    "tests/support/perf-cli.ts"
+  ],
+  "ignoreBinaries": [
+    "xdotool"
+  ],
+  "ignoreDependencies": [
+    "@typescript/typescript6",
+    "axe-core"
+  ],
+  "ignorePatterns": [
+    "ops/edge/worker.js"
+  ],
+  "duplicates": {
+    "ignore": [
+      "src/styles/fonts.css"
+    ]
+  },
+  "ignoreExports": [
+    {
+      "file": "src/components/JsonLd.astro",
+      "exports": [
+        "Props"
+      ]
+    }
+  ]
+}
