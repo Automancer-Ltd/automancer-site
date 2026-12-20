@@ -38,7 +38,7 @@ fi
 
 mkdir -p "$target"
 if ! gh run download "$run" --repo "$repo" --name github-pages --dir "$target"; then
-  echo "restore: deploy run $run kept no github-pages archive; releases are kept 90 days (deploy.yml retention-days)" >&2
+  echo "restore: deploy run $run kept no github-pages archive; releases are kept 90 days (the repository's artifact retention, ops/ci/check-retention.sh)" >&2
   exit 1
 fi
 gh attestation verify "$target/artifact.tar" --repo "$repo" \

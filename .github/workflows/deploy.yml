@@ -124,11 +124,21 @@ jobs:
 
       # The deploy publishes this run's own copy of the signed archive, under the name Pages reads.
       - name: Hand the signed archive to GitHub Pages
+        id: pages-artifact
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: github-pages
           path: ${{ runner.temp }}/pages/artifact.tar
           retention-days: 90
+
+      # Rollback can reach this release only while GitHub keeps its archive. GitHub cuts
+      # retention-days to the repository's setting without a word (7 days until t41521), so read
+      # the lifetime it really gave and publish nothing when it is short.
+      - name: Check the archive is kept as long as rollback promises
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.pages-artifact.outputs.artifact-id }}
+        run: ops/ci/check-retention.sh "$ARTIFACT_ID"
 
   # The only job with Pages write access. The pinned action takes the run's
   # immutable github-pages artifact by name after its attestation passes.

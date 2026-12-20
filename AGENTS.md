@@ -102,6 +102,7 @@ src/layouts/BaseLayout.astro shared shell, SEO, JSON-LD, nav, footer, Sentry boo
 tests/                      Vitest against the built dist/ (tests/README.md)
 ops/ci/beside.sh            runs a CI step that only waits beside the steps after it, then reports it
 ops/ci/restore-release.sh   fetches and verifies an earlier signed release for restore.yml (Rollback)
+ops/ci/check-retention.sh   fails a deploy or restore whose archive GitHub keeps under 90 days (rollback reach)
 ops/verify-production.sh    production verifier (deploy job; estate-watch siteVerify every 30 min)
 ops/edge/                   Cloudflare Worker in front of Pages; local.mjs serves dist/ through it
 ops/preview/                the non-production preview target
