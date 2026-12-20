@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.20.3 — 20 December 2026
+
+Release archives remain available for rollback for 90 days.
+
+
 ## v2026.12.20.2 — 20 December 2026
 
 The site release now builds and checks the same version that goes live, making each deployment easier to verify.
