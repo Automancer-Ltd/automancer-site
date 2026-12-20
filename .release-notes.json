@@ -87,6 +87,10 @@
     {
       "pattern": "^Stack audit: keep Astro and Pages, move the edge Worker onto Effect \\(t35612\\)$",
       "reason": "Audit document for the edge Worker's move onto Effect; it is not part of the site. b91181f, t36205, 2026-12-13."
+    },
+    {
+      "pattern": "^Upgrade to TypeScript 7\\.1\\.2$",
+      "reason": "Compiler, build checks, lockfile and developer documentation only; no visitor-facing page or action changes. 5191fb8e, t41382."
     }
   ]
 }
