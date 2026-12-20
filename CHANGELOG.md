@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.20.1 — 20 December 2026
+
+Website updates now come from the version checked before publication, so the live site reflects the release that was reviewed.
+
+
 ## v2026.12.19.1 — 19 December 2026
 
 Visitors can follow shared links without sending query details to GitHub Pages.
