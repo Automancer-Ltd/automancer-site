@@ -13,7 +13,7 @@ run the first, and the second is how a change proves what it did and did not cha
 | Do the journeys a visitor takes still work? | `pnpm run journey` |
 | What does this change look like, page by page, against main? | `pnpm run compare` |
 
-The journeys are listed, with the tests that prove each one, in [`features/`](features/).
+The journeys are in `tests/journey/`; run one with `pnpm exec playwright test -g "<test name>"`.
 
 ## Launch
 
@@ -24,9 +24,8 @@ The journeys are listed, with the tests that prove each one, in [`features/`](fe
   headers, redirects and twins are tested before a deploy as well as after it. `SKIP_BUILD=1`
   serves the `dist/` already there instead (after `pnpm run verify`, as CI does). Tests run fully
   parallel across the workers, so each must open its own page and share no state with another.
-  Never wait an animation out (`waitForTimeout`, `animation.finished`): jump finite ones to their
-  end (`animation.finish()`, or `page.screenshot({ animations: 'disabled' })`) and check the end
-  state. Waiting out the 820 ms reveals was a third of the journey's time (t26952).
+  Don't wait an animation out: jump it to its end
+  (`animation.finish()`) and check the end state.
 - **Journey, any served copy:** `JOURNEY_URL=<origin> pnpm run journey` runs the same tests
   read-only against that origin (`deploy.yml` does this on `https://automancer.uk` after
   publishing). The enquiry endpoint and Turnstile are stubbed in every run, so no run ever sends a
@@ -60,23 +59,13 @@ The journeys are listed, with the tests that prove each one, in [`features/`](fe
 
 ## Drive
 
-- **The journeys.** [`features/`](features/) maps each visitor journey to its tests in
-  `tests/journey/` (browser) and `tests/*.test.ts` (Vitest audits of the built `dist/`). Run one
-  with `pnpm exec playwright test -g "<test name>"`. A journey the map lists without a test is a
-  gap: add the test rather than checking it by hand.
-- **The comparison.** Run it on every change that should look the same (a refactor, a
-  performance change, a dependency bump) and on every change that should look different only
-  where intended. Pages come from both builds' sitemaps plus `/404.html`, so a new page is
-  covered with no edit. Each page is scrolled through as a reader would (scroll reveals fire),
-  fonts settle, the proof strip's build stamp and commit are blanked, the pointer rests at the
-  centre (the hero glow's parallax is at rest) and every animation is held still. Then the
-  full-page screenshot and every element's box are compared. Each page prints one line:
-  - `same`;
-  - `DIFFERS`, with changed pixels, the rows they span, any height change and the innermost
-    moved element first (it names the cause; `main` growing around it does not);
-  - a new script error, policy refusal or status change on the head build is also a difference.
+Run the comparison on every change that should look the same, and on every change that should
+differ only where intended; don't hand-pick pages. It prints `same` or `DIFFERS` per page view
+and exits 1 on any difference.
 
-  It exits 1 when anything differs.
+The enquiry endpoint and Turnstile are stubbed in every journey run. In a new contact test, stub
+them too (`stubIntake()`, and `serveCheckFrame()` in its `test.beforeEach`): never submit to the
+real `ENDPOINT_URL`.
 
 ## Evidence
 
@@ -93,14 +82,3 @@ Playwright stops the journey's own server. The comparison starts no server. A `p
 you started for `JOURNEY_URL` is yours to stop, by the PID you started. Base builds stay cached in
 `$COMPARE_DIR/<commit>` (about 10 MB each: the source and its `dist/`; `node_modules` is removed
 after the build). Delete the folder to reclaim the space. `test-results/` is git-ignored and is replaced by the next run.
-
-## Gotchas
-
-- Text a script changes on a timer cannot be frozen: before t22347 the home page typed its
-  terminal line, so comparisons against commits from before t22347 show a small difference in
-  that line on `/`.
-- A change to the proof strip's build stamp or commit text is invisible to the comparison by
-  design.
-- t22218 shipped `/developers/` without its hero styles after a hand-picked before/after list
-  missed the page. `node ops/compare-builds.mjs e1f093b --head=bdff3f4` replays that release:
-  `/developers/` differs at both widths (41% and 55% of pixels, about 320 and 620 px shorter).
