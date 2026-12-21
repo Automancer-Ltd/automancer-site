@@ -20,8 +20,18 @@ if [[ ! $artifact =~ ^[0-9]+$ ]]; then
 fi
 
 # GitHub dates the expiry from the start of the upload, a few seconds before created_at.
-days=$(gh api "repos/$repo/actions/artifacts/$artifact" \
-  --jq '((.expires_at | fromdateiso8601) - (.created_at | fromdateiso8601) + 3600) / 86400 | floor')
+# The artifact API can answer 404 for a few seconds after the upload finishes, so wait for it.
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  if days=$(gh api "repos/$repo/actions/artifacts/$artifact" \
+    --jq '((.expires_at | fromdateiso8601) - (.created_at | fromdateiso8601) + 3600) / 86400 | floor' 2>/dev/null); then
+    break
+  fi
+  if (( attempt == 10 )); then
+    echo "::error::GitHub did not list release archive $artifact after 30 s; publish nothing." >&2
+    exit 1
+  fi
+  sleep 3
+done
 if (( days < promised )); then
   echo "::error::GitHub keeps this release archive $days days, not $promised: rollback could not reach it after that. Raise the repository's artifact retention (Settings > Actions > General, or: gh api -X PUT repos/$repo/actions/permissions/artifact-and-log-retention -F days=$promised), then run this workflow again." >&2
   exit 1
