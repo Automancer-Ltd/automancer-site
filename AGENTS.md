@@ -37,11 +37,14 @@ both. Tests and the journey build alike, with monitoring on as production ships 
 exact `dist/` it publishes, and `SKIP_BUILD=1 pnpm run journey` serves the `dist/` already there,
 as CI does straight after `verify`, so the journey reads the audited bytes.
 
-Lint and tsrs read `ops/` as well as `src/` and `tests/` (t29853): the edge Worker and every
-`.mjs` script stay JavaScript, typed with JSDoc (`checkJs` in `tsconfig.json`), so `worker.js` is
-still uploaded byte for byte as committed. What the Workers runtime adds to the DOM types (its
-bindings `Env`, `ctx`, `cf` options, `encodeBody`, `caches.default`) is typed once at the top of
-`ops/edge/worker.js`; a new binding or runtime option goes there, never behind a cast.
+Lint and tsrs read `ops/` as well as `src/` and `tests/` (t29853): every `.mjs` script stays
+JavaScript, typed with JSDoc (`checkJs` in `tsconfig.json`). The edge Worker's source is
+TypeScript in `src/edge/`. `ops/edge/worker.js` is generated from it by `pnpm run edge:build` and
+must never be edited by hand. `pnpm run lint` fails when the built file does not match the source.
+Make every change in `src/edge/`, rebuild, and commit both. What the Workers runtime adds to the
+DOM types (its bindings `Env`, `ctx`, `cf` options, `encodeBody`, `caches.default`) is typed once
+at the top of `src/edge/router.js`; a new binding or runtime option goes there, never behind a
+cast.
 
 - **The visitor journey** (`tests/journey/`, Playwright): nav, published prices, the contact form's
   validation, send, refusal and outage paths, the edge Worker's headers, painted screenshots, and no
@@ -77,7 +80,7 @@ bindings `Env`, `ctx`, `cf` options, `encodeBody`, `caches.default`) is typed on
   every live body and the live Worker against the last signed release, t33056); commands in
   `docs/DEPLOYMENT.md` › Watching production.
 - **CodeQL reads every pull request** (GitHub default setup, t31695). Its open list was emptied on
-  3 Dec 2026, so any alert is new: fix one in `src/`, `ops/edge/worker.js` or a workflow; dismiss
+  3 Dec 2026, so any alert is new: fix one in `src/`, including `src/edge/`, or a workflow; dismiss
   only with the reason the input is not an attacker's (`docs/DEPLOYMENT.md` › Code scanning).
 
 ## Where things live
@@ -138,7 +141,7 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   and origin (`docs/DEPLOYMENT.md` › The security check runs on its own origin). Deploy the Worker
   before merging a change to the frame or its messages
   (`tests/csp.test.ts` across all 37 HTML files including redirect stubs, `security.csp` in
-  `astro.config.mjs`, SVG/XML edge CSP in `ops/edge/worker.js`, and live verification in
+  `astro.config.mjs`, SVG/XML edge CSP in `src/edge/`, and live verification in
   `ops/verify-production.sh`). A new third-party request needs its origin added there on purpose.
   Error reports go to this site too: the Sentry SDK posts to `/_errors` (`tunnel`), and the edge
   Worker passes them on to the one Sentry project without the visitor's IP address (`ERROR_TUNNEL`,
@@ -175,7 +178,7 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   `<link>`, and never widen it to hosts other than `*.github.io` (the preview target, localhost and
   translation proxies must keep working).
 - A frame sandboxed without `allow-scripts` never runs that script, so every built page also
-  carries `OFFSITE_LOCK` (`ops/edge/worker.js`), a `<style>` that hides it, straight after the
+  carries `OFFSITE_LOCK` (`src/edge/`), a `<style>` that hides it, straight after the
   script; the edge Worker takes it out of every page it serves (t23484; `tests/off-site-guard.test.ts`,
   `tests/edge-worker.test.ts`, `check_homepage_anchor`). Anything that serves a built page without
   the Worker must take it out too (`ops/perf/nav-journey.mjs`). Deploy
@@ -185,7 +188,7 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   release verifier (`check_edge_source`) fails unless it is `ops/edge/worker.js` at the merged
   commit. So deploy a `worker.js` change from its branch before merging it, and deploy only
   through `deploy.sh` (`docs/DEPLOYMENT.md` › Which Worker is live).
-- Pages are kept at the edge (t25774): `keptPage()` in `ops/edge/worker.js` answers a browser's
+- Pages are kept at the edge (t25774): `keptPage()` in `src/edge/` answers a browser's
   GET from the data centre's cache and fetches the page again after answering. A copy dated
   before the newest release the data centre has fetched a page from is fetched again instead of
   served (`RELEASE_KEY`, t26545): it reads Pages' `Last-Modified`, so keep the kept headers. The
@@ -197,7 +200,7 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
   hook is gone or answers anyone without the workflow's signed token (t34473). Keep only HTML pages there: twins, the API and feeds are read by machines
   and by the build (`page-dates.ts`), which must never get an older copy (`tests/edge-worker.test.ts`).
 - The Worker sends GitHub Pages only the method, `If-None-Match`, `If-Modified-Since`, `Range` and
-  `If-Range` (`pagesRequest()` in `ops/edge/worker.js`, t23955). Never pass the visitor's `Request`
+  `If-Range` (`pagesRequest()` in `src/edge/`, t23955). Never pass the visitor's `Request`
   to `fetch()`: that forwards their IP address, cookies and Referer to GitHub
   (`tests/edge-worker.test.ts`). Honor ranges only for files served byte-for-byte.
   HTML loses `OFFSITE_LOCK` and must be served whole (t25022).
@@ -290,8 +293,8 @@ ops/indexnow.mjs            tells search engines (IndexNow) which pages each rel
 
 The Blueprint (Subscriptions / Tech Stack) asks TypeScript work to look for Effect, XState and TanStack. Decisions for this repository, read 1 Nov 2026:
 
-- Effect (TS): does not fit. The site is static Astro output with no server or runtime logic.
-- XState: does not fit. No page holds multi-step state.
+- Effect (TS): used by the edge Worker, which runs on every request (`src/edge/`) and by its tests. Effect is not shipped to visitors' browsers. The pages themselves stay static Astro output.
+- XState: used by the edge Worker's lifecycle machines (`src/edge/lifecycles.ts`, `src/edge/frame-machine.ts`) and by the security-check script that runs in a visitor's browser (`src/scripts/security-check.ts`). No other page holds multi-step state.
 - TanStack: does not fit. Pages are static HTML with no client data fetching, tables or client routing.
 - Effect's official checker (`@effect/tsgo`): excepted for now, 15 Dec 2026, because the repository's pinned tsrs and oxlint are not supported by it and it reports a false error on clean code (`docs/adr/0002-effect-checker-exception.md`, t37579).
 - TypeScript: 7.1.2 (t40537, 19 Dec 2026), checked with the pinned `tsrs`. `@astrojs/check` 0.9.12 still needs TypeScript 6's old compiler API, so `@typescript/typescript6` 6.0.2 is kept only for the Astro checker, which runs as `astro-check` because the Astro CLI's `astro check` refuses TypeScript 7 (upstream withastro/roadmap#1321; `docs/adr/0003-typescript-7-and-astro-check.md`).
