@@ -177,7 +177,7 @@ journey's "cannot send data to any other origin" probe proves the refusal in a r
 
 **Error reports go through the edge Worker (t24432, 22 Nov 2026).** `src/scripts/sentry.ts` sets
 Sentry's `tunnel: '/_errors'`, so a page posts its error report to automancer.uk and the Worker
-(`errorReport()`, `ERROR_TUNNEL` in `ops/edge/worker.js`) passes it on to
+(`errorReport()`, `ERROR_TUNNEL` in `src/edge/router.js`) passes it on to
 `https://o4511673494732800.ingest.de.sentry.io/api/4511769898647632/envelope/`. Before, the
 visitor's browser posted to Sentry itself, so Sentry received their IP address, language and
 Referer with each report, and each page's CSP named a third party. The Worker sends only the
@@ -555,8 +555,8 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
   `shasum -a 256 ops/edge/worker.js`. It is what the Worker says of itself: it catches mistakes,
   not someone who can already deploy a Worker. Cloudflare's own copy is the final word
   (`api.workerScript.workerScriptGetContent`, the module part of the multipart body).
-- **Changing `worker.js` at all, `SECURITY_HEADERS` included:** deploy the Worker from the pull
-  request's branch before you merge it, and merge nothing else that touches `worker.js` in
+- **Changing the Worker at all, `SECURITY_HEADERS` included:** deploy the Worker from the pull
+  request's branch before you merge it, and merge nothing else that touches `src/edge/` in
   between. The merge's `deploy` job reads the Worker back (its source and its headers), so a
   Worker deployed after the merge turns that release red. A Worker change that needs files Pages
   does not serve yet goes in a later pull request than those files. If a pull request whose
@@ -626,7 +626,7 @@ and other files there cannot carry a script; each page names `automancer.uk` as 
 **The script can be switched off, so the page is locked as well (t23484).** A frame with `sandbox`
 and no `allow-scripts` never runs that script, and the whole page used to draw inside it in Chromium
 and Firefox (checked on 21 Nov 2026 against the live project address). Every built page now carries
-`OFFSITE_LOCK` (`ops/edge/worker.js`) straight after the script: a `<style>` that hides the page and
+`OFFSITE_LOCK` (`src/edge/`) straight after the script: a `<style>` that hides the page and
 shows one line, "This page is at automancer.uk". The Worker takes it out of every HTML response it
 serves (`unlocked()`, as the body streams, only inside `<head>`). `ops/perf/nav-journey.mjs` also
 removes the lock because it serves releases without the Worker. Only a production build
@@ -673,7 +673,7 @@ anywhere; a change on Cloudflare's side would have reached the form unreviewed. 
 it runs only in a one-page frame on `https://check.automancer.uk/`, another origin:
 
 - The edge Worker answers that host itself (`securityCheck()`, `CHECK_HOST` in
-  `ops/edge/worker.js`); nothing is fetched from Pages. `/` is the frame; every other path is an
+  `src/edge/router.js`); nothing is fetched from Pages. `/` is the frame; every other path is an
   unframeable 404, and only GET and HEAD exist. Its policy: `default-src 'none'`, its own hashed
   script and Turnstile's entry point only, `frame-ancestors https://automancer.uk`, no
   `connect-src`, Trusted Types with no policy, `Referrer-Policy: no-referrer`.
@@ -744,7 +744,7 @@ Since then it publishes an MTA-STS policy (RFC 8461) and a TLS report address (T
 
 | What | Where | Value |
 |---|---|---|
-| Policy | `https://mta-sts.automancer.uk/.well-known/mta-sts.txt`, answered by the edge Worker (`mtaStsPolicy()`, `MTA_STS_POLICY` in `ops/edge/worker.js`) | `mode: enforce` (since 10 Dec 2026, t34473; `testing` from 30 Nov), `max_age: 604800` (a week), `mx:` `aspmx.l.google.com`, `*.aspmx.l.google.com`, `smtp.google.com` |
+| Policy | `https://mta-sts.automancer.uk/.well-known/mta-sts.txt`, answered by the edge Worker (`mtaStsPolicy()`, `MTA_STS_POLICY` in `src/edge/router.js`) | `mode: enforce` (since 10 Dec 2026, t34473; `testing` from 30 Nov), `max_age: 604800` (a week), `mx:` `aspmx.l.google.com`, `*.aspmx.l.google.com`, `smtp.google.com` |
 | Policy id | TXT `_mta-sts.automancer.uk` | `v=STSv1; id=<mtaStsId()>`: the first 32 hex digits of the policy's SHA-256 |
 | Report address | TXT `_smtp._tls.automancer.uk` | `v=TLSRPTv1; rua=mailto:waseem+tlsrpt@automancer.uk` |
 | Policy host | zone `automancer.uk` (`4574254c3155f93a8f02aabcf19e00af`) | proxied `AAAA mta-sts.automancer.uk 100::` and the Worker route `mta-sts.automancer.uk/*` to `automancer-site-edge`, as for `check.automancer.uk`. Universal SSL covers the name. |
@@ -906,7 +906,7 @@ build comparison and preview servers), and 1 was the deliberate `estate-checks@v
 everywhere). Each was dismissed with
 its reason, so the open list was empty after it. A new alert is therefore new.
 
-- **A new alert on a pull request:** fix it when it is in `src/`, `ops/edge/worker.js` or a workflow.
+- **A new alert on a pull request:** fix it when it is in `src/`, including `src/edge/`, or a workflow.
   Dismiss it only with a reason naming why the input is not an attacker's (test, local tool).
 - **Read the alerts:** `gh api "repos/Automancer-Ltd/automancer-site/code-scanning/alerts?state=open"`.
 - **Undo:** `gh api -X PATCH repos/Automancer-Ltd/automancer-site/code-scanning/default-setup -f
