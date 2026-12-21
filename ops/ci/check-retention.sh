@@ -20,8 +20,25 @@ if [[ ! $artifact =~ ^[0-9]+$ ]]; then
 fi
 
 # GitHub dates the expiry from the start of the upload, a few seconds before created_at.
-days=$(gh api "repos/$repo/actions/artifacts/$artifact" \
-  --jq '((.expires_at | fromdateiso8601) - (.created_at | fromdateiso8601) + 3600) / 86400 | floor')
+# Right after upload-artifact finalizes, the REST API can return HTTP 404 briefly before the
+# new artifact is visible (observed twice on dbbcdc7, t42503): retry only 404s.
+err=$(mktemp)
+trap 'rm -f "$err"' EXIT
+step=${CHECK_RETENTION_RETRY_STEP:-2}
+max_attempts=6
+for (( attempt = 1; attempt <= max_attempts; attempt++ )); do
+  if days=$(gh api "repos/$repo/actions/artifacts/$artifact" \
+    --jq '((.expires_at | fromdateiso8601) - (.created_at | fromdateiso8601) + 3600) / 86400 | floor' 2>"$err"); then
+    break
+  fi
+  if (( attempt == max_attempts )) || ! grep -q 'HTTP 404' "$err"; then
+    cat "$err" >&2
+    exit 1
+  fi
+  delay=$(( attempt * step ))
+  echo "check-retention: artifact $artifact not yet readable (HTTP 404, attempt $attempt/$max_attempts); retrying in ${delay}s" >&2
+  sleep "$delay"
+done
 if (( days < promised )); then
   echo "::error::GitHub keeps this release archive $days days, not $promised: rollback could not reach it after that. Raise the repository's artifact retention (Settings > Actions > General, or: gh api -X PUT repos/$repo/actions/permissions/artifact-and-log-retention -F days=$promised), then run this workflow again." >&2
   exit 1

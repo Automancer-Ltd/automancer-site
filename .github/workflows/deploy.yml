@@ -111,6 +111,7 @@ jobs:
         run: node ops/indexnow.mjs --plan --dist="$RUNNER_TEMP/dist" --from=https://automancer.uk
 
       # The deploy publishes this run's own copy of the signed archive, under the name Pages reads.
+      # Overwrite replaces an orphaned copy if attest is rerun after upload (deploy-pages rejects >1).
       - name: Hand the signed archive to GitHub Pages
         id: pages-artifact
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
@@ -118,6 +119,7 @@ jobs:
           name: github-pages
           path: ${{ runner.temp }}/pages/artifact.tar
           retention-days: 90
+          overwrite: true
 
       # Rollback can reach this release only while GitHub keeps its archive. GitHub cuts
       # retention-days to the repository's setting without a word (7 days until t41521), so read
