@@ -13,25 +13,48 @@ set -euo pipefail
 repo=${GITHUB_REPOSITORY:?GITHUB_REPOSITORY must name the site repository}
 artifact=${1:?name the uploaded artifact by its id}
 promised=${RELEASE_RETENTION_DAYS:-90}
+attempts=${CHECK_RETENTION_ATTEMPTS:-8}
+delay=${CHECK_RETENTION_DELAY_SECS:-1}
 
 if [[ ! $artifact =~ ^[0-9]+$ ]]; then
   echo "check-retention: an artifact id is a number (got: $artifact)" >&2
   exit 2
 fi
 
+if [[ ! $attempts =~ ^[1-9][0-9]*$ ]]; then
+  echo "check-retention: CHECK_RETENTION_ATTEMPTS must be a positive integer (got: $attempts)" >&2
+  exit 2
+fi
+
+if [[ ! $delay =~ ^[0-9]+$ ]]; then
+  echo "check-retention: CHECK_RETENTION_DELAY_SECS must be a non-negative integer (got: $delay)" >&2
+  exit 2
+fi
+
 # GitHub dates the expiry from the start of the upload, a few seconds before created_at.
-# The artifact API can answer 404 for a few seconds after the upload finishes, so wait for it.
-for attempt in 1 2 3 4 5 6 7 8 9 10; do
+# A freshly finalized artifact can answer HTTP 404 in the REST API for a few seconds (t42504),
+# so retry 404 and transient 5xx answers with bounded backoff before giving up.
+err=$(mktemp)
+trap 'rm -f "$err"' EXIT
+days=
+for (( attempt = 1; attempt <= attempts; attempt++ )); do
   if days=$(gh api "repos/$repo/actions/artifacts/$artifact" \
-    --jq '((.expires_at | fromdateiso8601) - (.created_at | fromdateiso8601) + 3600) / 86400 | floor' 2>/dev/null); then
+    --jq '((.expires_at | fromdateiso8601) - (.created_at | fromdateiso8601) + 3600) / 86400 | floor' 2>"$err"); then
     break
   fi
-  if (( attempt == 10 )); then
-    echo "::error::GitHub did not list release archive $artifact after 30 s; publish nothing." >&2
+  if (( attempt == attempts )) || ! grep -qE 'HTTP (404|5[0-9]{2})' "$err"; then
+    cat "$err" >&2
     exit 1
   fi
-  sleep 3
+  echo "check-retention: artifact $artifact not available yet (attempt $attempt/$attempts); retrying in ${delay}s" >&2
+  sleep "$delay"
+  delay=$(( delay < 8 ? delay * 2 : 8 ))
 done
+
+if [[ ! $days =~ ^-?[0-9]+$ ]]; then
+  echo "check-retention: unexpected retention answer for artifact $artifact: $days" >&2
+  exit 1
+fi
 if (( days < promised )); then
   echo "::error::GitHub keeps this release archive $days days, not $promised: rollback could not reach it after that. Raise the repository's artifact retention (Settings > Actions > General, or: gh api -X PUT repos/$repo/actions/permissions/artifact-and-log-retention -F days=$promised), then run this workflow again." >&2
   exit 1

@@ -65,6 +65,8 @@ jobs:
           path: ${{ runner.temp }}/release/artifact.tar
           retention-days: 90
           if-no-files-found: error
+          # Replace an earlier attempt's archive on rerun so deploy-pages never sees two (t42504).
+          overwrite: true
 
       # The restored release is the live one until the next deploy: the integrity watch and that
       # deploy's carry-forward read this copy, so it must be kept as long as a release (t41521).
