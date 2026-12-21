@@ -118,6 +118,8 @@ jobs:
           name: github-pages
           path: ${{ runner.temp }}/pages/artifact.tar
           retention-days: 90
+          # Replace an earlier attempt's archive on rerun so deploy-pages never sees two (t42504).
+          overwrite: true
 
       # Rollback can reach this release only while GitHub keeps its archive. GitHub cuts
       # retention-days to the repository's setting without a word (7 days until t41521), so read
