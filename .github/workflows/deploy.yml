@@ -6,7 +6,8 @@ name: Deploy to GitHub Pages
 # (the required check `checks`) builds the site once, lints and audits those bytes, scans the
 # history, runs the visitor journey and uploads the archive as `pages-<tree>`. A merge publishes
 # exactly that tree: the attest job finds the archive by the merged commit's tree, refuses it
-# unless the run that built it succeeded, signs it and publishes the same bytes. Merging a branch
+# unless the run that built it succeeded and built a commit of this repository, not a fork's
+# (ops/ci/find-archive.sh, t42212), signs it and publishes the same bytes. Merging a branch
 # that is not up to date with main changes the tree, so no archive matches and nothing publishes.
 on:
   push:
@@ -57,29 +58,16 @@ jobs:
           persist-credentials: false
 
       # The archive is named by the merged tree. Only an archive whose building run concluded
-      # success is used: a red or cancelled ci.yml run never publishes, even when it uploaded.
+      # success is used: a red or cancelled ci.yml run never publishes, even when it uploaded. And
+      # only one this repository's own commit built: a fork's pull request runs its own ci.yml here
+      # and can upload an archive under any name, so its runs are passed over (t42212).
       - name: Find the archive the pull request built for this tree
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tree=$(git rev-parse 'HEAD^{tree}')
-          name="pages-$tree"
-          found=
-          while IFS=$'\t' read -r run_id; do
-            read -r path event conclusion < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" \
-              --jq '[.path, .event, .conclusion] | join(" ")')
-            if [[ $path == .github/workflows/ci.yml && $event =~ ^(pull_request|workflow_dispatch)$ && $conclusion == success ]]; then
-              found=$run_id
-              break
-            fi
-          done < <(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=30" \
-            --jq '.artifacts | sort_by(.created_at) | reverse | .[] | select(.expired | not) | select(.workflow_run != null) | .workflow_run.id')
-          if [[ -z $found ]]; then
-            echo "::error::No green pull-request build of tree $tree is available as $name. Update the pull request to the current main, let CI run, then merge it again." >&2
-            exit 1
-          fi
-          echo "Tree $tree was built and audited by ci.yml run $found."
-          gh run download "$found" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/built"
+          found=$(ops/ci/find-archive.sh "$tree")
+          gh run download "$found" --repo "$GITHUB_REPOSITORY" --name "pages-$tree" --dir "$RUNNER_TEMP/built"
           mkdir -p "$RUNNER_TEMP/pages" "$RUNNER_TEMP/dist"
           mv "$RUNNER_TEMP/built/artifact.tar" "$RUNNER_TEMP/pages/artifact.tar"
           tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C "$RUNNER_TEMP/dist"
