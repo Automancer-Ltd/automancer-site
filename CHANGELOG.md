@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.21.3 — 21 December 2026
+
+The site now serves the newly uploaded page archive after a deployment is rerun.
+
+
 ## v2026.12.21.1 — 21 December 2026
 
 The public site now comes from this repository’s own build, so a fork’s preview cannot replace it.
