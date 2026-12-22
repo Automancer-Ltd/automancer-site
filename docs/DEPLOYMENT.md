@@ -10,7 +10,8 @@
 3. Record the production verification with estate-watch (`deploy-verify` skill in Executor):
    `deploy.start({ product: "site", url: "https://automancer.uk", commit })` straight after the
    merge, with the merge commit's full SHA (it exists only once merged) and before Pages publishes
-   it (about 3 minutes), `deploy.verify({ run })` after the deploy run is green, `deploy.get({ run })`
+   it (usually well under a minute: about 40 seconds after the merge, measured on 22 Dec 2026),
+   `deploy.verify({ run })` after the deploy run is green, `deploy.get({ run })`
    for the verdict.
    Every page names its full commit in `<meta name="build-revision">`, which the version check
    matches; the footer shows the short form (`deploy.json` holds the regex Guardian reads).
