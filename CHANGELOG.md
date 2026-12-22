@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.22.2 — 22 December 2026
+
+A new field note brings practical guidance to the Field Notes page, with its card visible on the first screen.
+
+
 ## v2026.12.22.1 — 22 December 2026
 
 A new field note explores the cost of manual data entry for UK small businesses.
