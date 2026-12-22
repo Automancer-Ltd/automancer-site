@@ -16,9 +16,8 @@
 //   more in its own frame's `allow` (fullscreen, autoplay, keyboard-map, cross-origin-isolated,
 //   xr-spatial-tracking), but those are 'self' by default, so it has never held them here.
 // - DENIED_FEATURES: every other feature the journey's Chromium knows, refused to every page and
-//   frame. The journey fails when that Chromium knows a feature this file does not name, or no
-//   longer knows one it does (an unknown name only costs a console warning, but it is dead text),
-//   so a browser update cannot quietly grant something new: name it here first.
+//   frame. The journey fails on new permissions. Deny Bluetooth even on builds
+//   without Web Bluetooth so the same cached response protects macOS too.
 export const SECURITY_CHECK_ORIGIN = 'https://check.automancer.uk';
 export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 
@@ -31,7 +30,7 @@ export const CHECK_FEATURES = [
 ] as const;
 
 export const DENIED_FEATURES = [
-  'accelerometer', 'autoplay', 'camera', 'captured-surface-control', 'ch-device-memory', 'ch-downlink',
+  'accelerometer', 'autoplay', 'bluetooth', 'camera', 'captured-surface-control', 'ch-device-memory', 'ch-downlink',
   'ch-dpr', 'ch-ect', 'ch-prefers-color-scheme', 'ch-prefers-reduced-motion',
   'ch-prefers-reduced-transparency', 'ch-rtt', 'ch-ua-arch', 'ch-ua-bitness', 'ch-ua-form-factors',
   'ch-ua-full-version', 'ch-ua-full-version-list', 'ch-ua-model', 'ch-ua-platform-version', 'ch-ua-wow64',

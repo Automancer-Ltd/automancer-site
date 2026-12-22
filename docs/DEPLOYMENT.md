@@ -736,7 +736,9 @@ dependency, or an injection the CSP missed) could have reached them all.
   `https://check.automancer.uk` alone, and the check frame passes them to
   `https://challenges.cloudflare.com` alone. Turnstile asks for fullscreen, autoplay and a few
   more in its own frame. Those are `'self'` features by default, so it never held them here.
-- `DENIED_FEATURES`: the other 64, refused everywhere.
+- `DENIED_FEATURES`: all others, refused everywhere. This includes Bluetooth, available in
+  Chromium on macOS. Linux builds without Web Bluetooth can warn that this one
+  directive is unknown. Both platforms receive the same header.
 
 Measured in Chromium on production before this change, a page allowed 74 features, the check frame
 15 and Turnstile's frame 13. After it, a page allows 14 (the clipboard write and the 13 it passes
