@@ -1,5 +1,14 @@
 # Release notes
 
+## v2026.12.22.4 — 22 December 2026
+
+Visitor URLs are no longer shared in browser reports or sent along when pages load their assets.
+
+### Privacy and security
+
+- Supported browsers can no longer use Web Bluetooth on the site or in embedded check frames.
+
+
 ## v2026.12.22.2 — 22 December 2026
 
 A new field note brings practical guidance to the Field Notes page, with its card visible on the first screen.
