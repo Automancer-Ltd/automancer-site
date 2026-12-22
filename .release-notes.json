@@ -91,6 +91,10 @@
     {
       "pattern": "^Upgrade to TypeScript 7\\.1\\.2$",
       "reason": "Compiler, build checks, lockfile and developer documentation only; no visitor-facing page or action changes. 5191fb8e, t41382."
+    },
+    {
+      "pattern": "^Document the edge Worker source split in AGENTS\\.md \\(t36715\\)$",
+      "reason": "AGENTS.md documentation only; no site page or Worker behaviour changes. 39c956d5149f, PR #434, t36715, 2026-12-22."
     }
   ]
 }
