@@ -50,6 +50,10 @@ test('error reports keep source locations without raw browser data', async ({ pa
   await page.route('**/_errors', async (route) => {
     const pageOrigin = new URL(page.url()).origin;
     expect(new URL(route.request().url()).origin, 'reports go to the page’s own origin').toBe(pageOrigin);
+    // The tunnel checks Origin. No report may repeat the path or query in
+    // Referer, even on older Pages builds that send the bare origin.
+    expect(await route.request().headerValue('origin')).toBe(pageOrigin);
+    expect([null, pageOrigin + '/']).toContain(await route.request().headerValue('referer'));
     const body = route.request().postData() ?? '';
     envelopes.push(body);
     // Pass the real SDK envelope through the checked-in Worker. Local builds use an
@@ -83,7 +87,9 @@ test('error reports keep source locations without raw browser data', async ({ pa
     document.addEventListener('securitypolicyviolation', (event) => refused.push(event.effectiveDirective));
     Object.defineProperty(window, '__refused', { value: refused });
   });
+  const scriptRequest = page.waitForRequest('**/_astro/BaseLayout.astro_astro_type_script_*.js');
   await page.goto('/contact/?campaign=FACTORY_TEST_QUERY#FACTORY_TEST_FRAGMENT');
+  expect(await (await scriptRequest).headerValue('referer')).toBeNull();
   await page.getByLabel('Email', { exact: true }).fill('FACTORY_TEST_FORM@example.com');
   expect(envelopes, 'monitoring stays quiet before an error').toHaveLength(0);
   // An error with a frame from one of the page's own scripts is reported, and only
