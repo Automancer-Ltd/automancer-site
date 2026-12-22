@@ -1821,7 +1821,6 @@ function respond(request, env, ctx) {
     if (url.pathname === RELEASE_HOOK) return /** @type {Response} */ (yield* (yield* Kept).release(request, env));
     const moved = legacyRedirect(url.pathname);
     if (moved) return Response.redirect(atOrigin(moved, url.search).toString(), 301);
-    const accept = request.headers.get('Accept') ?? '';
     const isApi = url.pathname.startsWith('/api/');
     const readOnly = request.method === 'GET' || request.method === 'HEAD';
 
@@ -1830,6 +1829,22 @@ function respond(request, env, ctx) {
       res.headers.set('Allow', 'GET, HEAD');
       return res;
     }
+
+    return yield* respondPage(request, ctx, url);
+  });
+}
+
+/**
+ * Serve a Pages route, including its negotiated markdown and compressed forms.
+ * @param {EdgeRequest} request
+ * @param {Context | undefined} ctx
+ * @param {URL} url
+ */
+function respondPage(request, ctx, url) {
+  return Effect.gen(function* () {
+    const accept = request.headers.get('Accept') ?? '';
+    const isApi = url.pathname.startsWith('/api/');
+    const readOnly = request.method === 'GET' || request.method === 'HEAD';
 
     // Cloudflare rewrites the Accept-Encoding a Worker sees (a client that sent only `gzip` arrives
     // taking br too) and keeps what the client sent in cf.clientAcceptEncoding. Reading the header
