@@ -2,6 +2,7 @@
 title: "How to run an internal automation audit before you call a consultant"
 seoTitle: "Process audit template for small business automation"
 description: "A one-page process audit for small businesses: follow one job, rank each step, then decide whether to stop it, fix it, buy a tool or have one built."
+summary: "Follow one job, rank each step, then decide whether to stop it, fix it, buy a tool or have one built."
 date: 2026-12-22
 sector: "General"
 category: "Operations"
