@@ -1,5 +1,10 @@
 # Release notes
 
+## v2026.12.22.1 — 22 December 2026
+
+A new field note explores the cost of manual data entry for UK small businesses.
+
+
 ## v2026.12.21.3 — 21 December 2026
 
 The site now serves the newly uploaded page archive after a deployment is rerun.
