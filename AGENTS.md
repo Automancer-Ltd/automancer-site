@@ -17,7 +17,10 @@ monitoring. Record the estate-watch `deploy.verify` run (product `site`) in the 
 
 The edge Worker is deployed separately, with `ops/edge/deploy.sh` only, and the
 release check fails unless production runs `ops/edge/worker.js` at the merged
-commit. So deploy a Worker change from its branch before merging it. This matters
+commit. So deploy a Worker change from its branch before merging it. Time the
+`automancer/site:edge-worker` release clock from the Worker promotion step
+(omit `instruction_at` unless there is a separate earlier production instruction;
+never pass a code task's `created_at`). This matters
 most for a change to the security-check frame or its messages, the `/_errors`
 tunnel, `OFFSITE_LOCK`, the Permissions-Policy or the compression dictionary,
 where the wrong order loses reports or blanks every page.
