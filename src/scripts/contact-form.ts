@@ -378,10 +378,19 @@ function start(form: HTMLFormElement): void {
     });
   });
 
-  async function sendEnquiry() {
-    if (submitBtn.disabled) return;
-    clearError();
+  type EnquiryDraft = {
+    nameEl: HTMLInputElement;
+    emailEl: HTMLInputElement;
+    companyEl: HTMLInputElement;
+    timeSinkEl: HTMLTextAreaElement;
+    name: string;
+    email: string;
+    company: string;
+    timeSink: string;
+    message: string;
+  };
 
+  function collectEnquiryDraft(): EnquiryDraft {
     const [nameEl, emailEl, companyEl, timeSinkEl, teamEl, extraEl] = fieldControls as [
       HTMLInputElement, HTMLInputElement, HTMLInputElement, HTMLTextAreaElement, HTMLInputElement, HTMLTextAreaElement,
     ];
@@ -398,24 +407,54 @@ function start(form: HTMLFormElement): void {
     if (team) message += `\n\nTeam size: ${team}`;
     if (extra) message += `\n\nAlso: ${extra}`;
 
+    return { nameEl, emailEl, companyEl, timeSinkEl, name, email, company, timeSink, message };
+  }
+
+  function validateEnquiryDraft(draft: EnquiryDraft): boolean {
+    const { nameEl, emailEl, companyEl, timeSinkEl, name, email, company, timeSink, message } = draft;
     // Client-side validation mirroring the endpoint's limits.
     const limits = FIELD_LIMITS;
-    if (!name) return failField(nameEl, NAME_MISSING);
-    if (name.length > limits.name) return failField(nameEl, `Name is a bit long — keep it under ${limits.name} characters.`);
-    // The browser's own check passes `jane@gmail`; the endpoint refuses it, so check its shape too.
-    if (!email || emailEl.validity.typeMismatch || !REPLY_ADDRESS_SHAPE.test(email)) return failField(emailEl, EMAIL_INVALID);
-    if (email.length > limits.email) return failField(emailEl, 'That email looks too long to be right.');
-    if (!timeSink) return failField(timeSinkEl, TIME_SINK_MISSING);
-    if (company.length > limits.company) return failField(companyEl, COMPANY_TOO_LONG);
-    if (message.length > limits.message) {
-      return failField(null, `Your message is over the ${limits.message}-character limit across the message, team size and extra boxes. Please shorten any of them.`);
+    if (!name) {
+      failField(nameEl, NAME_MISSING);
+      return false;
     }
+    if (name.length > limits.name) {
+      failField(nameEl, `Name is a bit long — keep it under ${limits.name} characters.`);
+      return false;
+    }
+    // The browser's own check passes `jane@gmail`; the endpoint refuses it, so check its shape too.
+    if (!email || emailEl.validity.typeMismatch || !REPLY_ADDRESS_SHAPE.test(email)) {
+      failField(emailEl, EMAIL_INVALID);
+      return false;
+    }
+    if (email.length > limits.email) {
+      failField(emailEl, 'That email looks too long to be right.');
+      return false;
+    }
+    if (!timeSink) {
+      failField(timeSinkEl, TIME_SINK_MISSING);
+      return false;
+    }
+    if (company.length > limits.company) {
+      failField(companyEl, COMPANY_TOO_LONG);
+      return false;
+    }
+    if (message.length > limits.message) {
+      failField(null, `Your message is over the ${limits.message}-character limit across the message, team size and extra boxes. Please shorten any of them.`);
+      return false;
+    }
+    return true;
+  }
 
+  async function prepareSendToken(): Promise<string | null> {
     // A failed frame can recover on its own until the visitor sends again.
     // If it still has no token, start a fresh check without reloading the draft.
     step({ type: 'retry' });
     loadTurnstile();
-    if (!slot) return securityCheckUnavailable();
+    if (!slot) {
+      securityCheckUnavailable();
+      return null;
+    }
     if (check.value === 'loaded') renderTurnstile();
     submitBtn.disabled = true;
     submitLabel.textContent = 'Sending…';
@@ -424,18 +463,19 @@ function start(form: HTMLFormElement): void {
       submitBtn.disabled = false;
       submitLabel.textContent = SEND_LABEL;
       if (token !== null && check.value !== 'failed') showError('Please complete the security check above.');
-      return;
+      return null;
     }
+    return token;
+  }
 
-    const payload = {
-      name,
-      email,
-      company: company || undefined,
-      message,
-      turnstileToken: token,
-      website: trapValue(control('leave_blank')),
-    };
-
+  async function sendPayload(payload: {
+    name: string;
+    email: string;
+    company: string | undefined;
+    message: string;
+    turnstileToken: string;
+    website: string;
+  }, draft: EnquiryDraft): Promise<void> {
     // The request now has a fixed draft. Keep it readable while sending and
     // restore editing on failure, so a successful send can't discard a correction.
     for (const field of fieldControls) field.readOnly = true;
@@ -451,45 +491,8 @@ function start(form: HTMLFormElement): void {
         signal: AbortSignal.timeout(15_000),
       });
 
-      if (res.status === 200 && (await answerOf(res)).ok) {
-        sent = true;
-        form.style.display = 'none';
-        confirmEl.hidden = false;
-        confirmEl.scrollIntoView({ block: 'center' });
-        // The focused Send button was just hidden with the form; land
-        // keyboard and screen-reader users on the confirmation instead.
-        confirmEl.querySelector('h2')?.focus({ preventScroll: true });
-        return;
-      }
-
-      if (res.status === 400) {
-        // The endpoint refused a field this page let through: mark that box, as our own check does.
-        // A refusal that names no field leaves the visitor nothing to correct, so offer email too.
-        const answer = await answerOf(res);
-        const refused = refusedField(answer);
-        if (refused === 'name') failField(nameEl, NAME_MISSING);
-        else if (refused === 'email') failField(emailEl, EMAIL_INVALID);
-        else if (refused === 'company') failField(companyEl, COMPANY_TOO_LONG);
-        else if (refused === 'message') failField(timeSinkEl, TIME_SINK_MISSING);
-        else showDeliveryError(copyFor(answer, 'Something in the form needs a second look.'));
-      } else if (res.status === 403) {
-        const answer = await answerOf(res);
-        // A bad token and a bad server secret can both be 403. Offer email after a repeat.
-        turnstileFailures += 1;
-        if (answer.error === 'turnstile_unavailable' || answer.error === 'server_misconfigured') {
-          showDeliveryError(copyFor(answer));
-        } else if (turnstileFailures >= 2) {
-          showDeliveryError('The security check keeps failing.');
-        } else {
-          showError(copyFor(answer, 'The security check needs another go — please complete it again and resend.'));
-        }
-      } else if (res.status === 429) {
-        const answer = await answerOf(res);
-        const secs = typeof answer.retryAfterMs === 'number' && answer.retryAfterMs > 0 ? Math.ceil(answer.retryAfterMs / 1000) : null;
-        showError(copyFor(answer, `Whoa, easy — that’s a lot of sending. ${secs ? `Give it about ${secs} seconds` : 'Give it a moment'} and try once more.`));
-      } else {
-        showDeliveryError(copyFor(null));
-      }
+      sent = await handleEnquiryResponse(res, draft);
+      if (sent) showEnquiryConfirmation();
     } catch {
       // Network / CORS failure (expected off the production origin).
       showDeliveryError('Couldn’t reach us just now.');
@@ -503,6 +506,77 @@ function start(form: HTMLFormElement): void {
       submitBtn.disabled = false;
       submitLabel.textContent = SEND_LABEL;
     }
+  }
+
+  async function handleEnquiryResponse(res: Response, draft: EnquiryDraft): Promise<boolean> {
+    if (res.status === 200) {
+      const answer = await answerOf(res);
+      if (!answer.ok) showDeliveryError(copyFor(null));
+      return Boolean(answer.ok);
+    }
+    if (res.status === 400) await handleRefusedEnquiry(res, draft);
+    else if (res.status === 403) await handleTurnstileResponse(res);
+    else if (res.status === 429) await handleRateLimitResponse(res);
+    else showDeliveryError(copyFor(null));
+    return false;
+  }
+
+  function showEnquiryConfirmation(): void {
+    form.style.display = 'none';
+    confirmEl.hidden = false;
+    confirmEl.scrollIntoView({ block: 'center' });
+    // The focused Send button was just hidden with the form; land
+    // keyboard and screen-reader users on the confirmation instead.
+    confirmEl.querySelector('h2')?.focus({ preventScroll: true });
+  }
+
+  async function handleRefusedEnquiry(res: Response, draft: EnquiryDraft): Promise<void> {
+    // The endpoint refused a field this page let through: mark that box, as our own check does.
+    // A refusal that names no field leaves the visitor nothing to correct, so offer email too.
+    const answer = await answerOf(res);
+    const refused = refusedField(answer);
+    if (refused === 'name') failField(draft.nameEl, NAME_MISSING);
+    else if (refused === 'email') failField(draft.emailEl, EMAIL_INVALID);
+    else if (refused === 'company') failField(draft.companyEl, COMPANY_TOO_LONG);
+    else if (refused === 'message') failField(draft.timeSinkEl, TIME_SINK_MISSING);
+    else showDeliveryError(copyFor(answer, 'Something in the form needs a second look.'));
+  }
+
+  async function handleTurnstileResponse(res: Response): Promise<void> {
+    const answer = await answerOf(res);
+    // A bad token and a bad server secret can both be 403. Offer email after a repeat.
+    turnstileFailures += 1;
+    if (answer.error === 'turnstile_unavailable' || answer.error === 'server_misconfigured') {
+      showDeliveryError(copyFor(answer));
+    } else if (turnstileFailures >= 2) {
+      showDeliveryError('The security check keeps failing.');
+    } else {
+      showError(copyFor(answer, 'The security check needs another go — please complete it again and resend.'));
+    }
+  }
+
+  async function handleRateLimitResponse(res: Response): Promise<void> {
+    const answer = await answerOf(res);
+    const secs = typeof answer.retryAfterMs === 'number' && answer.retryAfterMs > 0 ? Math.ceil(answer.retryAfterMs / 1000) : null;
+    showError(copyFor(answer, `Whoa, easy — that’s a lot of sending. ${secs ? `Give it about ${secs} seconds` : 'Give it a moment'} and try once more.`));
+  }
+
+  async function sendEnquiry(): Promise<void> {
+    if (submitBtn.disabled) return;
+    clearError();
+    const draft = collectEnquiryDraft();
+    if (!validateEnquiryDraft(draft)) return;
+    const token = await prepareSendToken();
+    if (!token) return;
+
+    await sendPayload({
+      name: draft.name,
+      email: draft.email,
+      company: draft.company || undefined,
+      message: draft.message,
+      turnstileToken: token,
+      website: trapValue(control('leave_blank')),
+    }, draft);
   }
 
   submitBtn.disabled = false;
