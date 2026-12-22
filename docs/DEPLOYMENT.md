@@ -339,7 +339,7 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
   3. Set `probe=https://automancer-site-edge-probe.waseem-d97.workers.dev`.
      Compare `checkq -- node ops/edge/probe-matrix.mjs "$probe"` with the same 28 requests
      to `https://automancer.uk`. Ignore timings and the two workers.dev reporting headers
-     described below. Run `checkq -- ops/verify-production.sh --expected-revision <live-pages-sha7> "$probe"`
+     (`nel` and `report-to`, described below). Run `checkq -- ops/verify-production.sh --expected-revision <live-pages-sha7> "$probe"`
      and `checkq -- env JOURNEY_URL="$probe" pnpm run journey`. The probe reads the current
      Pages release. Its journey serves the candidate check frame with the probe as parent.
      The production frame accepts only the public site. Both checks still test the public
@@ -349,6 +349,17 @@ Undo via Executor `sentry-guarded` (`projects.updateProject` and `projects.updat
   5. After checks pass, run `ops/edge/deploy.sh production plan`, then
      `ops/edge/deploy.sh production apply`. Production requires the exact module already
      on the probe. Verify the live hash before merging. The merge publishes Pages separately.
+- **Release clock (`automancer/site:edge-worker`).** Unlike `automancer/site:pages-deploy`
+  (timed on merge by `site-release-on-merge.timer`), the Worker promotion lane opens and
+  stops the `cloudflare-worker` clock itself. Start `release_clock_start` when starting the
+  production promotion step (after the probe checks pass and the probe is closed, before
+  `ops/edge/deploy.sh production apply`) and omit `instruction_at` unless there was a
+  separate earlier production-release instruction — never pass a code task's `created_at`
+  or design-approval time (that backdates the clock by the task's queue wait and triggers
+  an immediate `over_600s` / `missing_proof` warning, as `k1802` did on `t42877`). Record
+  the rollback version ID before applying, then stop the clock with `release_clock_stop`
+  once Cloudflare shows the candidate at 100% and live `X-Edge-Source` matches
+  `ops/edge/worker.js` (e.g. `k866`: 26 s to live, 73 s total with checks).
 - **Changing the display-font hint:** the Worker reads up to the first 4 KiB of the HTML it serves
   and sends Syne's existing preload in the `Link` header, using the URL from that release.
   The in-document preload still works if the Worker is rolled back. Verify a GET to the probe
