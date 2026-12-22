@@ -130,7 +130,9 @@ const PRELOAD_SCAN_BYTES = 4096;
 const SECURITY_HEADERS = {
   'Strict-Transport-Security': 'max-age=15552000',
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  // Keep the address (including a contact query or a mistyped path) out
+  // of subsequent requests for scripts, fonts and other pages on this host.
+  'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
   'Permissions-Policy': PAGE_PERMISSIONS,
   'Cross-Origin-Opener-Policy': 'same-origin',
@@ -1627,7 +1629,7 @@ function checkFrame(request, env) {
   const headers = new Headers({
     'Strict-Transport-Security': SECURITY_HEADERS['Strict-Transport-Security'],
     'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer',
+    'Referrer-Policy': SECURITY_HEADERS['Referrer-Policy'],
     'Permissions-Policy': CHECK_PERMISSIONS,
     'Origin-Agent-Cluster': '?1',
     'X-Robots-Tag': 'noindex',
@@ -1715,7 +1717,7 @@ export function mtaStsPolicy(request) {
   const headers = new Headers({
     'Strict-Transport-Security': SECURITY_HEADERS['Strict-Transport-Security'],
     'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer',
+    'Referrer-Policy': SECURITY_HEADERS['Referrer-Policy'],
     'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
     'X-Robots-Tag': 'noindex',
     // Senders must not use HTTP caching for the policy (RFC 8461 section 3.3); they keep it for

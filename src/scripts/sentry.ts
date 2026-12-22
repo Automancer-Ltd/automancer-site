@@ -78,6 +78,8 @@ if (import.meta.env.PROD && dsn) {
           // ops/edge/worker.js, t24432), so the page's CSP lets it talk to
           // automancer.uk alone.
           tunnel: '/_errors',
+          // The SDK sets its own referrer policy, overriding the page's.
+          transportOptions: { fetchOptions: { referrerPolicy: 'no-referrer' } },
           // Only install error integrations. BrowserSession can send its own
           // envelopes outside beforeSend, which only runs for errors.
           defaultIntegrations: false,

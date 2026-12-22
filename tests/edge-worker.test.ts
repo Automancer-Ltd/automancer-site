@@ -314,7 +314,7 @@ describe('edge Worker in front of GitHub Pages', () => {
     const expected = {
       'Strict-Transport-Security': 'max-age=15552000',
       'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
       'Permissions-Policy': PAGE_PERMISSIONS,
       'Cross-Origin-Opener-Policy': 'same-origin',

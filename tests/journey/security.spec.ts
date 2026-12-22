@@ -213,18 +213,24 @@ test('pages, the check frame and the widget hold only the browser features they 
 
   const named: string[] = [...DENIED_FEATURES, ...PAGE_FEATURES, ...CHECK_FEATURES];
   const checkFeatures = [...CHECK_FEATURES].sort();
+  // The same header reaches macOS (Web Bluetooth) and Linux builds without
+  // it. Only the latter may report this exact directive as unknown.
+  let withoutBluetooth = false;
   for (const path of ['/', '/contact/']) {
     await page.goto(path);
     const { known, allowed } = await features(page);
     expect(known.filter((f) => !named.includes(f)), 'this Chromium knows features src/edge/permissions.ts does not name: deny each there').toEqual([]);
-    expect(named.filter((f) => !known.includes(f)), 'src/edge/permissions.ts names features this Chromium no longer knows: remove them').toEqual([]);
+    withoutBluetooth = !known.includes('bluetooth') && await page.evaluate(() => !('bluetooth' in navigator));
+    const expected = withoutBluetooth ? named.filter((f) => f !== 'bluetooth') : named;
+    expect(expected.filter((f) => !known.includes(f)), 'src/edge/permissions.ts names features this Chromium no longer knows: remove them').toEqual([]);
     expect(allowed, path).toEqual([...PAGE_FEATURES, ...CHECK_FEATURES].sort());
   }
   await page.locator('#name').fill('FACTORY_TEST_NAME');
   await expect.poll(() => page.frame({ url: widget }) !== null, { timeout: 15_000 }).toBe(true);
   expect((await features(page.frame({ url: CHECK_FRAME })!)).allowed, 'check frame').toEqual(checkFeatures);
   expect((await features(page.frame({ url: widget })!)).allowed, 'widget frame').toEqual(checkFeatures);
-  expect(warnings).toEqual([]);
+  const unsupported = "Error with Permissions-Policy header: Unrecognized feature: 'bluetooth'.";
+  expect(warnings.filter((warning) => !withoutBluetooth || warning !== unsupported)).toEqual([]);
 });
 
 // SVG and XML are active markup formats in browsers when opened directly and

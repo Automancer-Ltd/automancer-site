@@ -307,6 +307,12 @@ and Trusted Types CSP header (`XML_DOCUMENT_CSP`), and every legacy `.html` path
 (including `/<name>.html/index.html` and `//<name>.html/`) gets one 301 at the edge (`t22166`).
 Everything else passes through.
 
+`Referrer-Policy: no-referrer` keeps the current address out of subsequent requests,
+including same-site requests for assets and links to another page. The requested
+URL still reaches the edge, so bookmarked contact links keep their service choice.
+The error SDK sets its own fetch policy to match. The tunnel still checks the
+separate `Origin` header on every report.
+
 On the Sentry project `automancer-site` (`4511769898647632`), `allowedDomains` is `["automancer.uk"]`
 so Relay filters out cross-origin browser events from any other origin (`outcome: filtered`,
 `reason: cors`),
@@ -730,7 +736,9 @@ dependency, or an injection the CSP missed) could have reached them all.
   `https://check.automancer.uk` alone, and the check frame passes them to
   `https://challenges.cloudflare.com` alone. Turnstile asks for fullscreen, autoplay and a few
   more in its own frame. Those are `'self'` features by default, so it never held them here.
-- `DENIED_FEATURES`: the other 64, refused everywhere.
+- `DENIED_FEATURES`: all others, refused everywhere. This includes Bluetooth, available in
+  Chromium on macOS. Linux builds without Web Bluetooth can warn that this one
+  directive is unknown. Both platforms receive the same header.
 
 Measured in Chromium on production before this change, a page allowed 74 features, the check frame
 15 and Turnstile's frame 13. After it, a page allows 14 (the clipboard write and the 13 it passes
