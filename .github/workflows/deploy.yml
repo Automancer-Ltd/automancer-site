@@ -6,7 +6,7 @@ name: Deploy to GitHub Pages
 # (the required check `checks`) builds the site once, lints and audits those bytes, scans the
 # history, runs the visitor journey and uploads the archive as `pages-<tree>`. A merge publishes
 # exactly that tree: the attest job finds the archive by the merged commit's tree, refuses it
-# unless the run that built it succeeded and built the merged pull request's own head commit
+# unless the run that built it succeeded and built the merged pull request's head, or the merged commit
 # (ops/ci/find-archive.sh, t42212, t43895), signs it and publishes the same bytes. Merging a branch
 # that is not up to date with main changes the tree, so no archive matches and nothing publishes.
 on:
@@ -63,7 +63,7 @@ jobs:
       # success is used: a red or cancelled ci.yml run never publishes, even when it uploaded. And
       # only one this repository's own commit built: a fork's pull request runs its own ci.yml here
       # and can upload an archive under any name, so its runs are passed over (t42212).
-      # So is a run of any other pull request here: only the merged head's own build is used (t43895).
+      # So is a run of any other pull request here: only a build of the merged head, or of this commit on main, is used (t43895).
       - name: Find the archive the pull request built for this tree
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,7 +73,7 @@ jobs:
           head=$(git cat-file -p HEAD | sed -n 's/^parent //p' | sed -n 2p)
           [[ -n $head ]] || head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
             | jq -r --arg sha "$GITHUB_SHA" 'map(select(.merge_commit_sha == $sha)) | .[0].head.sha // empty')
-          found=$(ops/ci/find-archive.sh "$tree" "$head")
+          found=$(ops/ci/find-archive.sh "$tree" "$head" "$GITHUB_SHA")
           gh run download "$found" --repo "$GITHUB_REPOSITORY" --name "pages-$tree" --dir "$RUNNER_TEMP/built"
           mkdir -p "$RUNNER_TEMP/pages" "$RUNNER_TEMP/dist"
           mv "$RUNNER_TEMP/built/artifact.tar" "$RUNNER_TEMP/pages/artifact.tar"

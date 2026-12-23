@@ -17,6 +17,7 @@ const REPO = 'Automancer-Ltd/automancer-site';
 const REPO_ID = 1168975390;
 const TREE = 'a'.repeat(40);
 const HEAD = 'b'.repeat(40);
+const MERGED = 'd'.repeat(40);
 
 interface Run {
   id: number;
@@ -65,7 +66,7 @@ function find(runs: Run[], tree = TREE, merged = HEAD) {
     '#!/usr/bin/env bash\n[[ $1 == api ]] || exit 9\njq -e --arg url "$2" \'.[$url]\' "$(dirname "$0")/answers.json"\n',
   );
   chmodSync(join(dir, 'gh'), 0o755);
-  const result = spawnSync('bash', [SCRIPT, tree, merged], {
+  const result = spawnSync('bash', [SCRIPT, tree, merged, MERGED], {
     encoding: 'utf8',
     env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: REPO, GH_TOKEN: 'unused' },
   });
@@ -98,6 +99,11 @@ it('never takes another pull request\'s archive under the merged tree\'s name', 
   expect(out).toMatchObject({ status: 0, run: '1' });
   expect(out.log).toContain(`run 2 built ${other}, not the merged head`);
   expect(find([{ id: 2, created: '2026-12-23T07:05:00Z', built: other }])).toMatchObject({ status: 1, run: '' });
+});
+
+it('takes a manual ci.yml run of the merged commit on main', () => {
+  const out = find([{ id: 3, created: '2026-12-23T07:10:00Z', built: MERGED, event: 'workflow_dispatch' }]);
+  expect(out).toMatchObject({ status: 0, run: '3' });
 });
 
 it('refuses a merged head that is not 40 hex digits', () => {

@@ -18,16 +18,19 @@
 #
 # This repository's own pull requests need the same care: Dependabot's run new package versions in
 # CI before anyone has merged them, and a hostile package there could upload its own site under the
-# name of another pull request's tree. So the run must also have built <head>, the commit merged.
+# name of another pull request's tree. So the run must also have built <head>, the commit merged,
+# or <merged>, the commit on main: `gh workflow run ci.yml --ref main` builds that one when a merge
+# left no archive, and only merged code runs there.
 #
-# Usage: ops/ci/find-archive.sh <tree> <head>   (GITHUB_REPOSITORY and GH_TOKEN set)
+# Usage: ops/ci/find-archive.sh <tree> <head> <merged>   (GITHUB_REPOSITORY and GH_TOKEN set)
 # Prints the run id on stdout; says why each other run was passed over on stderr.
 set -euo pipefail
 
 repo=${GITHUB_REPOSITORY:?GITHUB_REPOSITORY must name the site repository}
 tree=${1:?name the merged commit tree}
 head=${2:?name the head commit of the merged pull request}
-for id in "$tree" "$head"; do
+merged=${3:?name the merged commit on main}
+for id in "$tree" "$head" "$merged"; do
   if [[ ! $id =~ ^[0-9a-f]{40}$ ]]; then
     echo "find-archive: a tree or commit is 40 hex digits (got: $id)" >&2
     exit 2
@@ -47,8 +50,8 @@ for run in $runs; do
               .head_repository.full_name // "a deleted repository"] | @tsv' --arg repo "$repo")
   if [[ $home != own ]]; then
     echo "find-archive: run $run was built from $built_in, not $repo: skipped" >&2
-  elif [[ $built != "$head" ]]; then
-    echo "find-archive: run $run built $built, not the merged head $head: skipped" >&2
+  elif [[ $built != "$head" && $built != "$merged" ]]; then
+    echo "find-archive: run $run built $built, not the merged head $head or $merged on main: skipped" >&2
   elif [[ $path != .github/workflows/ci.yml ]]; then
     echo "find-archive: run $run is $path, not ci.yml: skipped" >&2
   elif [[ ! $event =~ ^(pull_request|workflow_dispatch)$ ]]; then
