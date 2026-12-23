@@ -6,10 +6,15 @@ overrides:
   source-map-js: 1.2.2
   nanoid: 3.3.18
   # Dependabot cannot open a security update for this transitive package
-  # (security_update_not_possible): css-select 5 and 6 and svgo 4 all cap it
+  # (security_update_not_possible): svgo 4 caps it
   # below 8.1.0, which fixes three medium advisories (t34946). Published
   # 3 Dec 2026, past the 24h quarantine.
   css-what: 8.1.0
+  # svgo 4.1.0 caps css-select at 6, which holds domutils at 3.2.2: two high and
+  # four medium advisories, fixed only in domutils 4.1.0 (t43895). svgo calls
+  # is, selectOne and selectAll with its own adapter, unchanged in css-select 7.
+  # Remove this once svgo allows css-select 7.
+  "svgo>css-select": 7.0.0
   # @astrojs/check 0.9.12 (with @astrojs/language-server 2.17.3 and @volar
   # 2.4.31) still needs TypeScript 6's programmatic compiler API; TS 7.1 ships
   # typescript/sync and typescript/async instead (upstream:
