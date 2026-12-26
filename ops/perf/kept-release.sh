@@ -7,7 +7,9 @@
 # headers with its copy (keptPage, t25774). So a page answered with an older Last-Modified than
 # Pages' own is a copy kept from an earlier release. Prints per page the data centre, the
 # Worker's X-Edge-Cache (hit, miss, reload, release) and whether the page is the live release,
-# then how many were behind.
+# then how many were behind. GitHub Pages dates one release's files up to a second or two apart
+# (RELEASE_SPREAD_MS, docs/DEPLOYMENT.md), so a page within 60 s of the live release counts as
+# live too; only an older release is behind.
 #
 #   ops/perf/kept-release.sh [base-url=https://automancer.uk]
 #
@@ -22,6 +24,9 @@ pages_origin=https://automancer-ltd.github.io/automancer-site
 live=$(curl -sSI --max-time 15 "$pages_origin/robots.txt" | grep -i '^last-modified:' | cut -d' ' -f2- | tr -d '\r')
 [[ -n $live ]] || { echo "Pages sent no Last-Modified" >&2; exit 1; }
 live_s=$(date -ud "$live" +%s)
+# Tolerance for Pages dating one release's files a second or two apart, as the edge Worker
+# already allows for (RELEASE_SPREAD_MS, docs/DEPLOYMENT.md).
+tolerance=60
 echo "live release published $(date -ud "@$live_s" '+%F %T') UTC"
 pages=$(curl -sS --max-time 15 "$base/sitemap-0.xml" | grep -o '<loc>[^<]*</loc>' | sed -E 's#</?loc>##g; s#^https://automancer.uk##')
 [[ -n $pages ]] || { echo "no pages in $base/sitemap-0.xml" >&2; exit 1; }
@@ -35,7 +40,7 @@ for p in $pages; do
   cache=$(header x-edge-cache)
   modified=$(header last-modified)
   total=$((total + 1))
-  if [[ -n $modified ]] && (( $(date -ud "$modified" +%s) < live_s )); then
+  if [[ -n $modified ]] && (( $(date -ud "$modified" +%s) < live_s - tolerance )); then
     behind=$((behind + 1))
     state="behind (from $(date -ud "$modified" '+%F %T'))"
   else
