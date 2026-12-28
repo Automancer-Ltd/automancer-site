@@ -5,5 +5,6 @@
   "cloudflare": {
     "account_id": "d974bcbc49ae64c2675c1ff7f410ba94",
     "workers": { "production": "automancer-site-edge", "preview": "automancer-site-edge-probe" }
-  }
+  },
+  "served": { "prefixes": ["src/", "CHANGELOG.md"], "raw": true }
 }
