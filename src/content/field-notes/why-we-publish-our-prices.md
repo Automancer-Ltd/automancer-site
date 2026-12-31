@@ -1,8 +1,8 @@
 ---
-title: "Why we publish our prices (and why most automation agencies don't)"
+title: "Why we publish our prices (and why many agencies don't)"
 seoTitle: "Automation consultancy pricing UK: why we publish ours"
-description: "Most automation agencies hide prices behind a discovery call. Here are our four published from-prices, what each includes, and how the £450 audit credit works."
-summary: "Our four published from-prices, why agencies hide theirs, and how the £450 audit fee credit works in practice."
+description: "Many agencies keep prices behind a discovery call. Here are our four published from-prices, what each includes, and how the £450 audit credit works."
+summary: "Our four published from-prices, why many agencies leave theirs off the site, and how the £450 audit credit works."
 date: 2026-12-31
 sector: "General"
 category: "Pricing"
@@ -11,17 +11,17 @@ draft: false
 author: "Waseem Ilyas"
 ---
 
-Try finding a price on ten automation consultancy websites. Nine of them will invite you to "book a quick discovery call" before they will say a single pound figure out loud. You do not want a discovery call. You want to know whether this is a few hundred pounds or five figures before you block out half an hour of your Tuesday.
+Try finding a price on automation consultancy websites and you will often be invited to "book a quick discovery call" before you see a single pound figure. If you are running a small business, you usually do not want a discovery call first. You want to know whether the work is a few hundred pounds or five figures before you block out half an hour of your Tuesday.
 
 We publish our prices because hiding them wastes your time and ours.
 
-## Why don't most automation consultancies publish their prices?
+## Why don't many automation consultancies publish their prices?
 
-Because most consultancies carry enterprise overheads and price according to how much they think a client can pay. A public number makes both habits harder: it scares off big buyers who expect a hefty quote, and it tells small businesses immediately when a firm is out of reach.
+There is a fair reason first: custom software and automation work genuinely depends on what is behind the scenes, so it is hard to quote a fixed price before scoping. Two businesses asking for "the same workflow" can have very different systems, data quality and approval rules.
 
-There is also a quieter reason. When a firm charges for custom work without tight scoping, giving a starting figure feels risky. Saying "it depends" keeps every option open until the firm knows your budget, your urgency and how much work your team is drowning in.
+We think there are commercial reasons too. Firms with larger overheads or enterprise pricing models may prefer not to put a figure online that looks too small to big buyers or too steep for smaller ones. In our view, leaving out even a starting range keeps options open until a sales call establishes scope, urgency and budget.
 
-For a small business, that turns a simple buying decision into a guessing game. You end up sitting through three polite calls just to learn that the entry point does not fit your year.
+For a small business, that turns a simple buying decision into a guessing game. You can end up sitting through polite calls just to learn that the entry point does not fit your year.
 
 ## The four published prices, straight
 
@@ -50,7 +50,7 @@ Our cost structure is simply different from a traditional agency. Automancer run
 
 Every judgement call stays with a person. Waseem reads every enquiry himself, takes every call, and makes every decision. It's not magic. It's very good engineering paired with low overhead, and you can read more about how we split work between agents and people on our [about page](/about/).
 
-Because we are not paying for layers of account managers, discovery-call sales staff or glossy pitch decks, we do not have to hide an enterprise mark-up behind a calendar link.
+Because we are not paying for layers of account managers, discovery-call sales staff or glossy pitch decks, we can keep our starting prices public rather than working out a quote only after a calendar link.
 
 ## When published starting prices are not the whole number
 
