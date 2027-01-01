@@ -276,6 +276,7 @@ describe('a case study states no number the truth layer does not hold', () => {
   // Numbers that are not figures, by study, with the reason. Shrink, never grow without one.
   const NOT_A_FIGURE: Record<string, [RegExp, string][]> = {
     'care-provider-transformation': [[/Microsoft 365/g, 'a product name']],
+    'self-storage-booking-system': [[/14-day cooling-off/g, 'the period the subscription rules set, not a figure about our work']],
   };
   const named = (slug: string): Named[] => (NOT_A_FIGURE[slug] ?? []).map(([p, why]) => [p, 0, why]);
 
@@ -335,6 +336,14 @@ describe('every number a buyer reads is a claim, a price, a date or named with i
     '/field-notes/self-storage-software-what-to-check-before-you-sign/': [
       [/breaks at 8pm/, 1, 'an example evening call-out'],
       [/a 50 square foot unit/, 1, 'an example customer question'],
+    ],
+    '/field-notes/subscription-rules-checklist-small-business/': [
+      [/14[- ]days?\b/, 9, 'the cooling-off and refund period the subscription rules set (GOV.UK guidance, linked at the foot of the note)'],
+      [/12 months or more/, 2, 'the renewal length the rules set (same guidance)'],
+      [/within 24 hours/, 2, 'the deadline the rules set for confirming an online cancellation (same guidance)'],
+      [/3 working days/, 1, 'the deadline the rules set for confirming any other cancellation (same guidance)'],
+      [/£20 a month/, 1, 'a made-up price in the worked example'],
+      [/£40\b/, 2, 'a made-up price in the worked example'],
     ],
   };
   const UNBACKED: Record<string, Named[]> = {

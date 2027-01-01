@@ -102,6 +102,9 @@ gate() {
 
 note "deploy-preview: installing dependencies (frozen lockfile)"
 ( cd "$BUILD" && gate pnpm install --frozen-lockfile >/dev/null )
+# The clean above removes the generated content types, and an install with nothing to do skips the
+# `prepare` script that writes them: without them a second publish fails lint (t47773).
+( cd "$BUILD" && gate pnpm exec astro sync >/dev/null )
 
 # The gate sets the test DSN; an inherited production DSN must never reach a
 # preview build. Reports name the candidate from its pages' build-revision.

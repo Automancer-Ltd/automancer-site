@@ -21,6 +21,8 @@ export const publishedClaims = [
   { id: 'manufacturer_portal_phase_status', value: 'Phase 1 signed off April 2026', evidenceRecord: evidence, registry: truthLayer, sourceQuote: 'Phase 1 signed off (Apr 2026) as "usable foundation", staged for client review — not yet full production launch.' },
   { id: 'manufacturer_portal_pricing_units', value: '5 units', evidenceRecord: evidence, registry: truthLayer, sourceQuote: 'a multi-unit pricing matrix (feet/metres/sqft/sqm/each) with bulk reprice' },
   { id: 'manufacturer_portal_demo_seed_data', value: 'demo seeded with ~74 customers, 888 products and 1,263 price rules', evidenceRecord: evidence, registry: truthLayer, sourceQuote: "Demo seed data (built from the client's real price-list workbook): ~74 customers, 888 products, 1,263 price rules." },
+  { id: 'storage_booking_live_since', value: 'booking system live since November 2026', evidenceRecord: evidence, registry: truthLayer, sourceQuote: "The booking system went live on the business's own website on 30 November 2026." },
+  { id: 'storage_first_online_booking', value: 'first new customer booked, signed and paid online in December 2026', evidenceRecord: evidence, registry: truthLayer, sourceQuote: 'On 7 December 2026 a new customer booked, signed and paid by card online.' },
 ] as const;
 
 export type ClaimId = (typeof publishedClaims)[number]['id'];
@@ -50,6 +52,8 @@ export const CLAIM_MENTIONS: Record<ClaimId, RegExp> = {
   reconciliation_medication_alert_count: /(?<![\d,.])175 medication alerts/,
   reconciliation_names_routed_to_review: /(?<![\d,.])416 (?:ambiguous )?names/,
   manufacturer_portal_demo_seed_data: /(?<![\d,.])74 customers|(?<![\d,.])888 products|(?<![\d,.])1,263 price rules/,
+  storage_booking_live_since: /30 Nov 2026|own website since 30 November 2026/,
+  storage_first_online_booking: /7 Dec 2026|On 7 December 2026 a new customer/,
 };
 
 export const claimIds: readonly string[] = publishedClaims.map((c) => c.id);
