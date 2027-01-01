@@ -187,12 +187,17 @@ jobs:
           BUILD_REVISION: ${{ needs.attest.outputs.build-revision }}
         run: ops/verify-production.sh --expected-revision "$BUILD_REVISION" https://automancer.uk
 
+      # GitHub Pages' own cache (Fastly) and Cloudflare's cache for static assets
+      # (max-age=600) can answer a file from the release before for up to 10 minutes
+      # (t47496: /og/pages/field-notes.png warmed by integrity.yml failed twice before
+      # turning over). Retry a differing body every 30 s for 11 minutes, matching
+      # restore.yml; only one that still differs fails.
       - name: Verify live response bodies match the signed archive
         run: |
           release=$(mktemp -d)
           trap 'rm -rf "$release"' EXIT
           tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C "$release"
-          node ops/verify-release-bytes.mjs "$release"
+          node ops/verify-release-bytes.mjs --attempts=23 "$release"
 
   # Every Cloudflare data centre drops the pages it kept from earlier releases (t33984), so none
   # serves a page from before this one: a data centre learns of a release only from the next page
