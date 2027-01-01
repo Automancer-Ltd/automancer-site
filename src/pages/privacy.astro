@@ -35,10 +35,11 @@ const lastUpdated = staticPages.find((p) => p.path === '/privacy/')!.lastUpdated
       <h2>The short version</h2>
       <p>
         If you contact us — through the form, by email, or by phone — we collect only what we need
-        to reply to you and, if it goes somewhere, to run the work. We store it on our own server in
-        the UK/EU. We don't sell it, we don't rent it, we don't feed it into ad networks, and we
-        don't sign you up to anything. A handful of trusted suppliers help us run the plumbing
-        (spam-blocking, email, voicemail, website hosting) and nothing more. You can ask us to show
+        to reply to you and, if it goes somewhere, to run the work. We store enquiries on our own
+        server in the UK/EU. If you're a client with a login to our Portal, that has its own section
+        below. We don't sell your data, we don't rent it, we don't feed it into ad networks, and we
+        don't sign you up to anything. A handful of trusted suppliers help us run the plumbing, and
+        AI companies process what our agents work on. Both are listed below. You can ask us to show
         you what we hold or delete it at any time, and we'll do it.
       </p>
       <p>The longer version, because you deserve the detail:</p>
@@ -119,6 +120,58 @@ const lastUpdated = staticPages.find((p) => p.path === '/privacy/')!.lastUpdated
         doesn't.
       </p>
 
+      <h3>When you use our client Portal</h3>
+      <p>
+        The Portal at portal.automancer.uk is where clients follow our work, read documents, answer
+        decisions and send us messages. To run it we keep:
+      </p>
+      <ul>
+        <li>
+          <strong>Who you are</strong> — your name, your work email address if we have it, and what
+          you may see or decide on.
+        </li>
+        <li>
+          <strong>Your sign-ins</strong> — when, and from which country and network. If you sign in
+          with your email or a passkey, also the kind of browser and device. We delete these 90 days
+          after you signed in, or after that sign-in was last used. We don't store your IP address.
+          When someone asks for a sign-in code we count requests by a scrambled form of it, for a day,
+          to stop abuse.
+        </li>
+        <li>
+          <strong>Passkeys</strong> — only the public half, and which kind of device it is on. The
+          private half never leaves you.
+        </li>
+        <li>
+          <strong>When you last opened your page</strong>, and which updates you had seen, so we can
+          show you what's new. We delete that 400 days after your last visit.
+        </li>
+        <li>
+          <strong>What you send us</strong> — messages, answers and comments go into our own work
+          tracker with your name, and stay there as part of the record of the work. Colleagues of
+          yours who can see the same project can see your answers and comments on decisions.
+        </li>
+      </ul>
+      <p>
+        <strong>Who reads it:</strong> Waseem, and the AI agents that do much of our work. When an
+        agent works on something you sent, the AI company whose model it uses processes your words.
+        Most of those companies are in the United States. Please don't send passwords or keys: the
+        Portal turns away messages that look like one.
+      </p>
+      <p>
+        <strong>Where it is:</strong> the Portal and the tracker run on Cloudflare. We ask Cloudflare
+        to keep the Portal's data in Western Europe, but it doesn't guarantee that, and your pages
+        travel over its worldwide network. Cloudflare also sends the emails with your sign-in codes.
+        We keep encrypted backups: the Portal's for about 30 days, on our own server and at Backblaze;
+        the tracker's for 60 days at Backblaze. If you ask us to delete something, it goes from the
+        backups when they expire.
+      </p>
+      <p>
+        If something breaks, a technical report goes to Sentry in Germany, without your messages,
+        name or email address. Two warnings name the client company: one when someone uses a link whose
+        PIN has leaked, which also gives the link's number, the country and the network, and one when
+        a passkey may have been copied.
+      </p>
+
       <h2>Our lawful bases</h2>
       <p>Under UK GDPR we need a lawful reason to process your data. Ours are:</p>
       <ul>
@@ -145,7 +198,7 @@ const lastUpdated = staticPages.find((p) => p.path === '/privacy/')!.lastUpdated
       <p>
         Enquiries you send through the form live in <strong>our own database, on our own
         server</strong> — a VPS hosted in the UK/EU (with OVH). It's not sitting in some third-party
-        marketing platform. A few suppliers (below) process specific slices of data on our behalf;
+        marketing platform. A few suppliers (below) process specific slices of your enquiry on our behalf;
         where any of them operate outside the UK/EU, that transfer is covered by the appropriate
         safeguards (such as the UK's International Data Transfer Agreement or adequacy decisions).
       </p>
@@ -187,6 +240,22 @@ const lastUpdated = staticPages.find((p) => p.path === '/privacy/')!.lastUpdated
           on Sentry's EU (Germany) infrastructure. An error message or URL could still incidentally
           contain something personal if you typed it into the page yourself.
         </li>
+        <li>
+          <strong>Cloudflare (client Portal)</strong> — runs the Portal and our work tracker, stores
+          their data and sends the sign-in emails.
+        </li>
+        <li>
+          <strong>Backblaze</strong> — keeps encrypted backups of the Portal and the tracker.
+        </li>
+        <li>
+          <strong>OVH</strong> — the company behind our own server, which also holds the Portal's
+          encrypted backup.
+        </li>
+        <li>
+          <strong>AI companies</strong>, such as Anthropic, OpenAI, Google, Meta and Cognition — their
+          models power our agents, so they process what an agent is working on. That can include what
+          you send us through the Portal.
+        </li>
       </ul>
 
       <h2>Cookies and the security check</h2>
@@ -209,6 +278,11 @@ const lastUpdated = staticPages.find((p) => p.path === '/privacy/')!.lastUpdated
         storage supports the security check needed to protect the contact-form service you ask to
         use, and we do not use it for tracking. That is why we do not ask for consent. Turnstile only
         runs on the contact page.
+      </p>
+      <p>
+        The client Portal is a separate site. It sets only the cookies it needs to keep you signed in
+        and to handle what you send. If you sign in with your email or a passkey, your Account page
+        shows where you are signed in, and you can sign out everywhere from there.
       </p>
 
       <h2>How long we keep it</h2>

@@ -49,9 +49,11 @@ const PINNED: Record<string, { sha256: string; lastUpdated: string | null }> = {
   // to api.automancer.uk. The date moves to the day the words changed.
   // Moved 2026-11-24 when the notice began explaining the shared compression
   // dictionary, using the wording Waseem approved on card t26155.
+  // Moved when the notice began covering the client Portal (t45186). Set it to the
+  // day the words go live, on Waseem's yes to the switch card.
   '/privacy/': {
-    sha256: '790e89a7290044f10b20bfd72009c1377baad67c08a94e6294f4df5bf85df23e',
-    lastUpdated: '24 November 2026',
+    sha256: '6ca0c2f8e8119ca4ebb21d970f3d51dcf9c3932f75be68e9c206e05bd5b5e49c',
+    lastUpdated: '2 January 2027',
   },
   // Date derived 2026-08-30 for q-auto-acf7. `git log -1 --format=%cs --
   // src/pages/terms.astro` returns 2026-08-21, but that commit (d412e77) only
