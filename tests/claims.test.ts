@@ -21,6 +21,9 @@ describe('/api/claims.json — headline figures trace to truth-layer records', (
     'manufacturer-trade-portal': [
       ['manufacturer_portal_phase_status', 'Apr 2026'], ['manufacturer_portal_pricing_units', '5 units'],
     ],
+    'self-storage-booking-system': [
+      ['storage_booking_live_since', '30 Nov 2026'], ['storage_first_online_booking', '7 Dec 2026'],
+    ],
   };
   // Rendered numbers whose source is in the evidence record but which have no
   // registry entry yet in automancer-bd data/claims.toml. Shrink, never grow.

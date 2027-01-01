@@ -90,6 +90,10 @@ ${auditLink()}
   );
 }
 
+/** A picture in a study's text reads as its caption: a twin has no room for markup. */
+const withCaptionsForPictures = (body: string): string =>
+  body.replace(/<figure>[\s\S]*?<figcaption>([^<]*)<\/figcaption>\s*<\/figure>/g, (_, caption: string) => `*${caption.trim()}*`);
+
 /** Case study with its headline figures and evidence, shared by the twin and the full guide. */
 export function studyText(entry: CaseStudy): string {
   const d = entry.data;
@@ -109,7 +113,7 @@ export function studyText(entry: CaseStudy): string {
     }
     parts.push('');
   }
-  parts.push(withAbsoluteEvidenceLinks(entry.body ?? ''));
+  parts.push(withAbsoluteEvidenceLinks(withCaptionsForPictures(entry.body ?? '')));
   // The page's "Where these numbers come from", word for word (t23334), hero figures included (t23577).
   if (sourced.length > 0) {
     parts.push(

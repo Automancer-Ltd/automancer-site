@@ -47,10 +47,15 @@ const LAYOUT_MEASURED = 168948;
 
 /**
  * Layout pages that genuinely need more than the default, each with its own
- * measured value and the reason. None today: /contact/ needed 172,392 B until
+ * measured value and the reason. /contact/ needed 172,392 B until
  * its form script became a minified module (t25886) and fitted the default.
  */
-const LAYOUT_EXCEPTIONS: Record<string, { measured: number; reason: string }> = {};
+const LAYOUT_EXCEPTIONS: Record<string, { measured: number; reason: string }> = {
+  '/work/self-storage-booking-system/': {
+    measured: 251321,
+    reason: 'two lazy-loaded pictures of the product (89,764 B of WebP), the first case study to show it (t47773)',
+  },
+};
 
 /**
  * Pages whose own HTML grows with the record they publish, so any fixed total

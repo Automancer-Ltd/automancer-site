@@ -686,3 +686,6 @@ exact `dist/` it publishes, so a heavier production build fails the release inst
   on home and 515 → 416 ms on /services/; requests 8 → 7; script bytes on the wire 5,227 →
   3,850 B. First paint and load did not move (348-352 ms, 672-681 ms). `pnpm run compare`: none
   of 66 views differ.
+- 2027-01-01 (t47773): `/work/self-storage-booking-system/` is the first case study with pictures:
+  two lazy-loaded WebP files, 89,764 B together, 251,321 B for the page. It has its own
+  `LAYOUT_EXCEPTIONS` entry; every other page keeps the default.

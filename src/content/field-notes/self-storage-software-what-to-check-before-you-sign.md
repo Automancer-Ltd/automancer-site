@@ -13,9 +13,9 @@ Self-storage is a good business partly because it is boring. Units, dates,
 direct debits, the occasional padlock. The software you rent to run it is where
 the interesting money quietly goes.
 
-This is not a case study. We have not shipped a storage platform, and I am not
-going to pretend otherwise. It is the list I would work through if you asked me
-to look at yours.
+This is not a case study. It is the list I would work through if you asked me
+to look at yours. If you want to see what we built for one storage business,
+there is now [a case study](/work/self-storage-booking-system/).
 
 ## What does a small self-storage operator actually need online?
 
@@ -110,6 +110,10 @@ customer would. Availability, price, reserve, sign, report. If a prospective
 customer cannot get from "have you got a 50 square foot unit" to "it's booked"
 without speaking to a human, that is costing you more than any contract term
 on this page.
+
+If your customers' agreements renew or roll on, check your sign-up, reminder
+and cancellation steps against the [new subscription rules
+checklist](/field-notes/subscription-rules-checklist-small-business/) too.
 
 If you want a second pair of eyes on it, that is what an Automation
 Opportunity Audit is for: from £450, credited in full against any project you
