@@ -53,7 +53,7 @@ Staff work from one screen.
 - A floor plan showing the units.
 - Document checks: software reads each upload first and suggests a result, and a person decides.
 - A final signature: a member of staff countersigns before the customer gets access.
-- Questions in their own words, such as who owes money. The software works out which question was asked, and the answer comes from the records.
+- Common questions, asked in their own words, such as who owes money. The software works out which question was asked, and the answer comes from the records.
 
 <figure>
   <img src="/assets/images/work/storage-staff-booking.webp" width="569" height="383" loading="lazy" alt="The staff view of one booking. Documents, signature and first payment are done. Checking the documents and countersigning is still to do.">

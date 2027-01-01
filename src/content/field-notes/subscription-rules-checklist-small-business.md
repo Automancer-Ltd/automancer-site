@@ -33,8 +33,8 @@ Start with three questions.
   face. A contract made before that date stays outside, even when it renews
   later.
 
-Three yeses, and you should assume they apply until you have checked
-otherwise.
+Three yeses, and unless your kind of contract is on the list below, assume
+they apply until you have checked otherwise.
 
 ## Who is outside them
 
